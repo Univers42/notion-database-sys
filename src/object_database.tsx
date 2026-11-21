@@ -21,7 +21,6 @@ import React, {
   useState,
 } from 'react';
 import { format } from 'date-fns';
-import { TriangleAlert } from 'lucide-react';
 import {
   DatabaseStoreProvider,
   createDatabaseStore,
@@ -34,6 +33,8 @@ import { applyStoredDbMeta } from './store/sources/dbMetaPersistence';
 import { rememberView, rememberedView } from './lib/lastViewMemory';
 import { normalizeDatabases } from './store/sources/normalizeDatabases';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ObjectDatabaseError } from './components/ObjectDatabaseError';
+import { TableNotFoundError } from './store/live/liveTableMissing';
 import type { PanelSection } from './components/ui/ActionPanel';
 import {
   ArrowSquarePathIcon, EmojiFaceIcon, StarIcon, ComposeIcon,
@@ -197,6 +198,7 @@ function ObjectDatabaseInner({
   const databases = useDatabaseStore(s => s.databases);
   const dbmsLoading = useDatabaseStore(s => s.dbmsLoading);
   const dbmsError = useDatabaseStore(s => s.dbmsError);
+  const dbmsTableMissing = useDatabaseStore(s => s.dbmsTableMissing);
   const setActiveView = useDatabaseStore(s => s.setActiveView);
   const storeApi = useStoreApi();
   const activeSource = useDbSource(s => s.activeSource);
@@ -344,6 +346,7 @@ function ObjectDatabaseInner({
       <ObjectDatabaseError
         label={sourceLabel}
         message={dbmsError}
+        tableMissing={dbmsTableMissing}
         onRetry={async () => {
           await loadAdapterState(storeApi, adapter);
         }}
@@ -470,32 +473,6 @@ function ObjectDatabaseLoading({
   );
 }
 
-function ObjectDatabaseError({
-  label,
-  message,
-  onRetry,
-}: Readonly<{ label: string | null; message: string; onRetry: () => void | Promise<void> }>) {
-  return (
-    <div className="flex h-full w-full min-h-80 items-center justify-center bg-surface-primary">
-      <div className="flex flex-col items-center gap-3 max-w-md text-center" role="alert">
-        <TriangleAlert className="h-8 w-8 text-ink-muted" aria-hidden="true" />
-        <p className="text-sm font-medium text-ink-strong">
-          {label ? <>Failed to load from <span className="font-semibold">{label}</span></> : 'Failed to load this database'}
-        </p>
-        <p className="text-xs text-ink-muted">{message}</p>
-        <button
-          type="button"
-          onClick={() => void onRetry()}
-          className="mt-2 px-4 py-1.5 text-xs font-medium rounded-md
-                     bg-accent text-white hover:bg-accent-bold transition-colors"
-        >
-          Retry
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function useDevFileChangeSubscription(adapter: ObjectDatabaseAdapter, onReload: () => void | Promise<void>): void {
   const storeApi = useStoreApi();
   const handleChange = useCallback((event: ChangeEvent) => {
@@ -570,43 +547,54 @@ function useAdapterStatePersistence(adapter: ObjectDatabaseAdapter, storeApi: Da
   }, [adapter, storeApi]);
 }
 
-async function loadAdapterState(
+type LoadOptions = { silent?: boolean; databaseId?: string; initialView?: string | null; databaseName?: string };
+
+function applyLoadedState(storeApi: DatabaseStoreApi, loaded: NotionState, opts: LoadOptions): void {
+  const current = storeApi.getState();
+  // Container meta (linked sources, locks) survives reloads via the
+  // localStorage write-through even for live mounts that rebuild their
+  // schema from the server on every load.
+  const state = applyStoredDbMeta(withRequestedDatabase(loaded, opts.databaseId, opts.initialView, opts.databaseName));
+  const activeViewId = chooseActiveViewId(
+    state, current.activeViewId, opts.databaseId, preferredView(state.views, opts.databaseId, opts.initialView));
+  storeApi.setState({
+    databases: normalizeDatabases(state.databases),
+    pages: state.pages,
+    views: state.views,
+    activeViewId,
+    activeDbmsSource: 'adapter',
+    dbmsLoading: false,
+    dbmsError: null,
+    dbmsTableMissing: null,
+  });
+}
+
+export async function loadAdapterState(
   storeApi: DatabaseStoreApi,
   adapter: ObjectDatabaseAdapter,
-  opts: { silent?: boolean; databaseId?: string; initialView?: string | null; databaseName?: string } = {},
+  opts: LoadOptions = {},
 ): Promise<string | null> {
-  if (!opts.silent) storeApi.setState({ dbmsLoading: true, dbmsError: null });
+  if (!opts.silent) storeApi.setState({ dbmsLoading: true, dbmsError: null, dbmsTableMissing: null });
   try {
-    const loaded = await adapter.loadState();
-    const current = storeApi.getState();
-    // Container meta (linked sources, locks) survives reloads via the
-    // localStorage write-through even for live mounts that rebuild their
-    // schema from the server on every load.
-    const state = applyStoredDbMeta(withRequestedDatabase(loaded, opts.databaseId, opts.initialView, opts.databaseName));
-    const activeViewId = chooseActiveViewId(
-      state, current.activeViewId, opts.databaseId, preferredView(state.views, opts.databaseId, opts.initialView));
-    const source = 'adapter';
-
-    storeApi.setState({
-      databases: normalizeDatabases(state.databases),
-      pages: state.pages,
-      views: state.views,
-      activeViewId,
-      activeDbmsSource: source,
-      dbmsLoading: false,
-      dbmsError: null,
-    });
-
-    return source;
+    applyLoadedState(storeApi, await adapter.loadState(), opts);
+    return 'adapter';
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // The failure pane is the report: a source that is down (a 502, a timeout, a denial) is
-    // a state of the block, not a defect of the app, and console.error fired per mount and
-    // per retry. A silent background refresh has no pane, so it leaves a debug line.
-    if (opts.silent) console.debug('[object-database] Background load failed:', message);
-    else storeApi.setState({ dbmsError: message, dbmsLoading: false });
+    recordLoadFailure(storeApi, err, opts.silent === true);
     return null;
   }
+}
+
+/** The failure pane is the report: a source that is down (a 502, a timeout, a denial) is
+ *  a state of the block, not a defect of the app, and console.error fired per mount and
+ *  per retry. A silent background refresh has no pane, so it leaves a debug line. */
+export function recordLoadFailure(storeApi: DatabaseStoreApi, err: unknown, silent: boolean): void {
+  const message = err instanceof Error ? err.message : String(err);
+  if (silent) {
+    console.debug('[object-database] Background load failed:', message);
+    return;
+  }
+  const dbmsTableMissing = err instanceof TableNotFoundError ? err.table : null;
+  storeApi.setState({ dbmsError: message, dbmsTableMissing, dbmsLoading: false });
 }
 
 async function initFormulaEngineOnce(): Promise<void> {

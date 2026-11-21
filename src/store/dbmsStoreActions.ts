@@ -37,7 +37,7 @@ export function createDbmsActions(set: SetState, get: GetState, schemaSet: Store
   return {
     loadFromSource: async (source?: string, opts?: { silent?: boolean }) => {
       const silent = opts?.silent ?? false;
-      if (!silent) set({ dbmsLoading: true, dbmsError: null });
+      if (!silent) set({ dbmsLoading: true, dbmsError: null, dbmsTableMissing: null });
       try {
         if (source) {
           await switchSource(source, set);
@@ -48,7 +48,7 @@ export function createDbmsActions(set: SetState, get: GetState, schemaSet: Store
         const message = err instanceof Error ? err.message : String(err);
         // Shown in the block's failure pane; only a silent refresh, which has none, logs it.
         if (silent) console.debug('[dbms] Background load failed:', message);
-        else set({ dbmsError: message, dbmsLoading: false });
+        else set({ dbmsError: message, dbmsTableMissing: null, dbmsLoading: false });
       }
     },
 

@@ -41,6 +41,7 @@ import { LiveAdapterWrites } from './liveAdapterWrites';
 import type { LiveQueueStorage } from './liveWriteQueue';
 import { LiveRealtime } from './liveRealtime';
 import { isPermanentDenial } from './livePoll';
+import { TableNotFoundError, toTableNotFound } from './liveTableMissing';
 import { LIVE_MAX_LIMIT, translateLivePageQuery } from './liveQueryTranslator';
 import { describeLiveMount, getCrossMountCatalog } from './liveCrossMount';
 import { fetchMountDescriptor, fetchMountProbe, type MountDescriptor, type MountProbe } from './liveMountDescriptor';
@@ -133,14 +134,11 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     const schema = inferLiveReferences(rawSchema, this.ref.dbId, catalog);
     const table = schema.tables.find((candidate) => candidate.name === this.ref.table);
     if (!table) {
-      throw new AdapterError(
-        `Table "${this.ref.table}" was not found in mount ${this.ref.dbId}.`,
-        404,
-        this.databaseId,
-        'TABLE_NOT_FOUND',
-      );
+      throw new TableNotFoundError(this.ref.table, this.ref.dbId);
     }
-    const rows = await this.loadAllRows();
+    const rows = await this.loadAllRows().catch((error: unknown) => {
+      throw toTableNotFound(error, this.ref.dbId, this.ref.table) ?? error;
+    });
     const rowsByTable = await this.loadReferencedRows(schema, table, { [this.ref.table]: rows });
     const state = buildLiveState(schema, this.ref, rowsByTable);
     // Cross-mount relation targets (referenced tables in OTHER mounts) load as

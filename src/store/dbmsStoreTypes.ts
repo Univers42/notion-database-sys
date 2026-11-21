@@ -30,6 +30,8 @@ export interface DbmsExtras {
   dbmsLoading: boolean;
   /** Error from last DBMS load attempt. */
   dbmsError: string | null;
+  /** Name of the table a live mount lacks when that is why the load failed. */
+  dbmsTableMissing: string | null;
   /** Currently active DBMS source (json | csv | postgresql | mongodb). */
   activeDbmsSource: string;
   /** Load full state from the active DBMS source via API.

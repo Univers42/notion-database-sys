@@ -52,6 +52,7 @@ export function createDatabaseStore(): DatabaseStoreApi {
 
     dbmsLoading: true,
     dbmsError: null,
+    dbmsTableMissing: null,
     activeDbmsSource: getInitialSource(),
 
     ...createDatabaseSlice(guarded, get),
