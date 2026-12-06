@@ -25,6 +25,7 @@ import { formatDistanceToNow, parseISO, format } from 'date-fns';
 import { Pencil, Trash2, Reply } from 'lucide-react';
 
 import { cn } from '../../../utils/cn';
+import { FeedPhoto } from './FeedPhoto';
 import type { FeedComment, FeedCommentWriteResult, FeedModerationWarning } from './useFeedComments';
 
 export interface CommentNode { comment: FeedComment; replies: FeedComment[] }
@@ -122,9 +123,9 @@ function FeedCommentLine({ comment, mine, onEdit, onDelete, actions }: Readonly<
   const edited = Boolean(comment.updatedAt) && new Date(comment.updatedAt as string).getTime() > new Date(comment.createdAt).getTime();
   return (
     <div className={cn('flex gap-2')}>
-      {comment.authorAvatar
-        ? <img src={comment.authorAvatar} alt="" className={cn('h-8 w-8 shrink-0 rounded-full object-cover')} />
-        : <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-ink-secondary')}>{(comment.authorName || '?').charAt(0).toUpperCase()}</div>}
+      <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-muted text-xs font-semibold text-ink-secondary')}>
+        <FeedPhoto src={comment.authorAvatar} fallback={(comment.authorName || '?').charAt(0).toUpperCase()} />
+      </div>
       <div className={cn('min-w-0 flex-1')}>
         <div className={cn('flex flex-wrap items-baseline gap-2')}>
           <span className={cn('text-sm font-semibold text-ink')}>{comment.authorName}</span>

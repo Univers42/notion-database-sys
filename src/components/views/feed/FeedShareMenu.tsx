@@ -23,6 +23,7 @@ import { Share2, Link2, UserPlus, Send, ArrowLeft } from 'lucide-react';
 
 import { cn } from '../../../utils/cn';
 import { feedFetch } from './feedBridge';
+import { FeedPhoto } from './FeedPhoto';
 import type { FeedShareResult, FeedShareTarget } from './useFeedInteractions';
 
 const ITEMS: { target: FeedShareTarget; label: string; done: string; Icon: typeof Share2 }[] = [
@@ -55,7 +56,7 @@ function DmRecipients({ onPick, onBack }: Readonly<{ onPick: (id: string) => voi
           <button key={person.id} type="button" onClick={() => onPick(person.id)}
             className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink-body-light hover:bg-hover-surface2')}>
             <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-[10px] font-semibold text-accent-text')}>
-              {person.avatar ? <img src={person.avatar} alt="" className={cn('h-full w-full object-cover')} /> : person.name.slice(0, 1).toUpperCase()}
+              <FeedPhoto src={person.avatar} fallback={person.name.slice(0, 1).toUpperCase()} />
             </span>
             <span className={cn('truncate')}>{person.name}</span>
           </button>

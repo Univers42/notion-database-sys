@@ -6,6 +6,7 @@
 import { createContext, useContext } from 'react';
 import { useHasReadOnlySource } from '../store/useDatabaseStore';
 import type { ComponentType } from 'react';
+import type React from 'react';
 import type { FileAttachment } from '../types/database';
 
 export interface CollaboratorEntry {
@@ -45,6 +46,16 @@ export interface HostAdapters {
    * the account): every "New" control is hidden. Absent → records can be added.
    */
   readOnlyRecords?: boolean;
+  /**
+   * The host's profile photo: resolves a stored bridge path to the bridge's origin and draws
+   * `fallback` when there is no photo or it fails. Absent → the kit draws the URL as given.
+   */
+  ProfilePhoto?: ComponentType<{
+    src: string | null | undefined;
+    fallback: React.ReactNode;
+    alt?: string;
+    className?: string;
+  }>;
 }
 
 const HostAdaptersContext = createContext<HostAdapters>({});
