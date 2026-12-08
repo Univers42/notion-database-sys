@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 
@@ -95,6 +95,15 @@ export function DropdownMenu({
   onSelect: (v: string) => void;
   onClose: () => void;
 }>) {
+  // Opens upward when it would run past the window's bottom edge: the picker is
+  // fixed, so a menu below a low Remind row had rows no scroll could reach.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [opensUp, setOpensUp] = useState(false);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (menu && menu.getBoundingClientRect().bottom > window.innerHeight - 8) setOpensUp(true);
+  }, []);
+
   return (
     <>
       <button
@@ -105,8 +114,9 @@ export function DropdownMenu({
         aria-label="Close dropdown"
       />
       <div
-        className={cn(`absolute right-2 top-full mt-1 z-[10001] bg-surface-primary border border-line
-                   rounded-lg shadow-xl py-1 min-w-[140px] max-h-[200px] overflow-y-auto`)}
+        ref={menuRef}
+        className={cn(`absolute right-2 ${opensUp ? 'bottom-full mb-1' : 'top-full mt-1'} z-[10001] bg-surface-primary
+                   border border-line rounded-lg shadow-xl py-1 min-w-[140px] max-h-[200px] overflow-y-auto`)}
       >
         {items.map(item => (
           <button
