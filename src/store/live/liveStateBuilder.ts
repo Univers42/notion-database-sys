@@ -82,8 +82,9 @@ export function buildLiveDatabase(
 /** Default table view, then either the preset's curated views or the
  *  synthesized board view (grouped by the first select property). */
 export function buildLiveViews(database: DatabaseSchema): Record<string, ViewConfig> {
-  const visibleProperties = Object.keys(database.properties)
-    .filter((propertyId) => propertyId !== database.titlePropertyId);
+  // The title leads: the table renders only visibleProperties (board, gallery and feed skip it).
+  const visibleProperties = [database.titlePropertyId, ...Object.keys(database.properties)
+    .filter((propertyId) => propertyId !== database.titlePropertyId)];
   const views: ViewConfig[] = [{
     id: `${database.id}#table`,
     databaseId: database.id,

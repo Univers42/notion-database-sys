@@ -211,12 +211,28 @@ function placeLabel(row: Record<string, unknown>, place: LivePlaceSource, fallba
   return typeof value === 'string' ? value : '';
 }
 
-/** Curated views for a live database ([] without a preset; errors degrade). */
+/** The property ids a view groups, sorts, filters, plots or aggregates on. */
+function namedProperties(view: ViewConfig): string[] {
+  const settings = (view.settings ?? {}) as Record<string, unknown>;
+  const widgets = Array.isArray(settings.widgets) ? settings.widgets as { propertyId?: unknown }[] : [];
+  return [
+    view.grouping?.propertyId,
+    ...view.sorts.map((sort) => sort.propertyId),
+    ...view.filters.map((filter) => filter.propertyId),
+    settings.showCalendarBy, settings.xAxisProperty, settings.yAxisProperty, settings.mapBy,
+    ...widgets.map((widget) => widget.propertyId),
+  ].filter((id): id is string => typeof id === 'string' && id !== '');
+}
+
+/** Curated views for a live database ([] without a preset; errors degrade). Presets are keyed
+ *  by table name, so a view naming a column this table lacks (an unrelated `tasks` table with no
+ *  `priority`) is dropped rather than shown empty. */
 export function buildLivePresetViews(database: DatabaseSchema, ref: LiveMountRef): ViewConfig[] {
   const preset = resolveLiveTablePreset(ref);
   if (!preset?.views) return [];
   try {
-    return preset.views(database, ref);
+    return preset.views(database, ref)
+      .filter((view) => namedProperties(view).every((id) => Object.hasOwn(database.properties, id)));
   } catch {
     return [];
   }
