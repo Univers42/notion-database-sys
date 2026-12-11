@@ -11,6 +11,8 @@
 /* ************************************************************************** */
 
 import React from 'react';
+import { LiveNewRowDialog } from './LiveNewRowDialog';
+import { useLiveNewRow } from './useLiveNewRow';
 import { PropertyConfigPanel } from '../../PropertyConfigPanel';
 import { FormulaEditorPanel } from '../../FormulaEditorPanel';
 import { TableHeader } from './TableHeader';
@@ -58,6 +60,7 @@ export function TableView() {
   } = useTableViewState();
 
   const subItems = useSubItems();
+  const liveNewRow = useLiveNewRow(database);
   const createRecord = useDefaultTemplateCreate(() => { if (database) addPage(database.id); });
 
   // Row drag (grip on row hover, see MemoTableRow). An edge drop reorders —
@@ -107,7 +110,8 @@ export function TableView() {
   const groupProperty = view.grouping ? database.properties[view.grouping.propertyId] : undefined;
   const addToGroup = (groupId: string) => {
     const preset = groupProperty ? groupPresetValue(groupProperty, groupId) : undefined;
-    addPage(database.id, preset && groupProperty ? { [groupProperty.id]: preset.value as PropertyValue } : {});
+    const properties = preset && groupProperty ? { [groupProperty.id]: preset.value as PropertyValue } : {};
+    liveNewRow.add(properties, () => addPage(database.id, properties));
   };
 
   const renderAfterRow = subItems
@@ -215,7 +219,7 @@ export function TableView() {
             )}
             {canCreate && <tr role="row">
               <td role="gridcell" colSpan={colCount} className={cn("p-0")}>
-                <button onClick={createRecord}
+                <button onClick={() => liveNewRow.add({}, createRecord)}
                   className={cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent")}>
                   <Plus className={cn("w-4 h-4")} /> New
                 </button>
@@ -228,6 +232,9 @@ export function TableView() {
         </table>
       </div>
 
+      {liveNewRow.mount && liveNewRow.preset && (
+        <LiveNewRowDialog database={database} mount={liveNewRow.mount} preset={liveNewRow.preset} onClose={liveNewRow.close} />
+      )}
       {configPanel && (
         <PropertyConfigPanel property={configPanel.prop} databaseId={database.id}
           viewId={view.id} position={configPanel.position} onClose={() => setConfigPanel(null)} />

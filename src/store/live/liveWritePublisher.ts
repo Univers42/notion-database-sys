@@ -25,6 +25,8 @@
  */
 
 import type { ChangeEvent } from '../../component/types';
+import { emitLiveWriteNotice } from './liveNotice';
+import { liveInsertRejection } from './liveRowInsert';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
 import { mapLiveTable } from './liveSchemaMapper';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
@@ -127,11 +129,14 @@ export class LiveWritePublisher {
       ? { op: 'insert', data: this.insertData(entry, table), idempotencyKey: entry.id }
       : { op: 'delete', filter: livePkFilter(table, entry.pk), idempotencyKey: entry.id };
     const result = await writeLiveTableOp(this.deps.mount.dbId, entry.table, body);
-    if (result.status === 0 || result.status >= 500) return this.keepOrGiveUp(entry.id, entry.kind);
+    if (result.status === 0 || result.status >= 500) return this.keepOrGiveUp(entry.id, entry.kind, entry.table);
     this.deps.queue.remove([entry.id]);
     if (result.status >= 200 && result.status < 300) {
       if (entry.kind === 'insert') this.emitInserted(entry, table, result.body);
       return false; // delete with affected 0 = already gone = target state reached
+    }
+    if (entry.kind === 'insert') {
+      emitLiveWriteNotice({ table: entry.table, resolution: 'deleted', message: liveInsertRejection(entry.table, result.body) });
     }
     console.warn(`[live-db] ${entry.kind} on "${entry.table}" rejected (HTTP ${result.status}) — reloading server truth`);
     this.deps.emit({ type: 'state-replaced' }); // delete-409 (FK) restores the row; insert-409 clears the temp row
@@ -177,8 +182,11 @@ export class LiveWritePublisher {
   /** Transient outcome: keep the entry (true → caller backs off) unless it
    *  has burned LIVE_MAX_ATTEMPTS — then drop it and snap to server truth so
    *  one doomed entry can never block the FIFO behind it forever. */
-  private keepOrGiveUp(entryId: string, label: string): boolean {
+  private keepOrGiveUp(entryId: string, label: string, table?: string): boolean {
     if (!this.deps.queue.noteFailure(entryId, LIVE_MAX_ATTEMPTS)) return true;
+    if (label === 'insert' && table) {
+      emitLiveWriteNotice({ table, resolution: 'unknown', message: `The database did not confirm adding a row to “${table}”. Check the table before trying again.` });
+    }
     console.warn(`[live-db] ${label} write dropped after ${LIVE_MAX_ATTEMPTS} failed attempts — reloading server truth`);
     this.deps.emit({ type: 'state-replaced' });
     return false;
