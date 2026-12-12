@@ -10,10 +10,11 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Search, X } from 'lucide-react';
 import { useDatabaseStore, useStoreApi } from '../../store/dbms/hardcoded/useDatabaseStore';
 import { cn } from '../../utils/cn';
+import { liveWindowRegistry } from '../../store/live/liveWindowRegistry';
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -30,7 +31,12 @@ function matchLabel(count: number): string {
 export function SearchBar({ viewId, onClose }: Readonly<{ viewId: string; onClose: () => void }>) {
   const storeApi = useStoreApi();
   const [value, setValue] = useState(() => storeApi.getState().searchQuery);
-  const matches = useDatabaseStore(s => (s.searchQuery ? s.getPagesForView(viewId).length : null));
+  const databaseId = useDatabaseStore(s => s.views[viewId]?.databaseId ?? '');
+  const isWindowed = () => !!liveWindowRegistry.get(databaseId);
+  const windowed = useSyncExternalStore(liveWindowRegistry.subscribe, isWindowed, isWindowed);
+  // A windowed table holds a few loaded rows of millions: counting those would state a wrong
+  // total ("6 matches" of 632), so the grid's own status line gives the count there.
+  const matches = useDatabaseStore(s => (s.searchQuery && !windowed ? s.getPagesForView(viewId).length : null));
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(debounce.current), []);
 
