@@ -41,18 +41,18 @@ export function formatLiveNumber(value: unknown, isLiveRow: boolean): string {
     if (/^-?\d+$/.test(value.trim()) && !Number.isSafeInteger(Number(value))) {
       return value;
     }
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return value;
+  } else if (typeof value !== 'number') {
+    return String(value);
   }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return String(value);
-    if (liveColumnStyle() === 'exact' && isLiveRow) return String(value);
-  }
-  return typeof value === 'string'
-    ? Number(value).toLocaleString()
-    : typeof value === 'number'
-      ? value.toLocaleString()
-      : String(value);
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(value);
+  if (!isLiveRow) return numeric.toLocaleString();
+  if (liveColumnStyle() === 'exact') return String(value);
+  if (Object.is(numeric, -0)) return '-0';
+  const text = String(numeric);
+  if (text.includes('e')) return text;
+  // A double needs at most 17 significant digits, but 0.0000012345678901234567 needs 22 fraction places.
+  return numeric.toLocaleString(undefined, { maximumSignificantDigits: 17 });
 }
 
 /**
@@ -148,7 +148,7 @@ export function toDateInputValue(value: unknown): string {
 /**
  * Renders a property value as a plain-text string suitable for display.
  *
- * Handles type-specific formatting: numbers get `toLocaleString()`,
+ * Handles type-specific formatting: numbers use `formatLiveNumber`,
  * selects resolve to their label via `prop.options`, dates use `formatDate`,
  * checkboxes become "✓" or "—". Falls back to `String(val)` for unknown types.
  *

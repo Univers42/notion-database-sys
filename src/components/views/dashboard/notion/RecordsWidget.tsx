@@ -13,6 +13,7 @@
 // A records-presentation widget: the backing view's first records, sorted by
 // one column (or by last edit), each a button that opens the record.
 
+import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
 import React from 'react';
 import { useViewPages } from '../../../../hooks/useViewPages';
 import { useDatabaseStore } from '../../../../store/dbms/hardcoded/useDatabaseStore';
@@ -43,7 +44,7 @@ export function RecordsWidget({ widget, view }: Readonly<{ widget: DashboardView
             <span className={cn("text-sm text-ink truncate")}>{getPageTitle(page) || 'Untitled'}</span>
             {showProp && (
               <span className={cn("text-xs text-ink-muted tabular-nums shrink-0 ml-2")}>
-                {formatCellValue(getCellValue(page, showProp.id), showProp)}
+                {formatCellValue(getCellValue(page, showProp.id), showProp, isLiveDatabaseId(page.databaseId))}
               </span>
             )}
           </button>

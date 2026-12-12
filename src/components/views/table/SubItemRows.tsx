@@ -18,6 +18,7 @@
  * "New sub-item" row adds one. Pulls data/handlers from the sub-items context.
  */
 
+import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 import React from 'react';
 import { CornerDownRight, Plus } from 'lucide-react';
 import { GripHandleIcon } from '../../ui/Icons';
@@ -41,13 +42,13 @@ interface SubItemRowsProps {
 }
 
 /** A child record's cell as its column shows it (option label, formatted date), blank when empty. */
-export function subItemCellText(value: PropertyValue | undefined, prop: SchemaProperty): string {
+export function subItemCellText(value: PropertyValue | undefined, prop: SchemaProperty, isLiveRow = false): string {
   if (value == null || value === '') return '';
   if (Array.isArray(value)) {
     return value.map((v) => prop.options?.find((o) => o.id === v)?.value ?? (v == null ? '' : String(v))).filter(Boolean).join(', ');
   }
   if (typeof value === 'object') return '';
-  return formatCellValue(value, prop);
+  return formatCellValue(value, prop, isLiveRow);
 }
 
 export function SubItemRows(props: Readonly<SubItemRowsProps>) {
@@ -81,7 +82,7 @@ export function SubItemRows(props: Readonly<SubItemRowsProps>) {
               const w = getColWidth(prop.id);
               const style = { width: w, minWidth: w, maxWidth: w };
               const isAnchor = prop.id === anchorId;
-              const pageVal = page ? subItemCellText(page.properties[prop.id], prop) : '';
+              const pageVal = page ? subItemCellText(page.properties[prop.id], prop, isLiveDatabaseId(page.databaseId)) : '';
               const text = isAnchor ? (pageVal || row.title || 'Untitled') : pageVal;
               return (
                 <td key={prop.id} data-col={prop.id} role="gridcell" style={style} className={cn("overflow-hidden border-r border-b border-line px-3 py-1.5 align-middle")}>

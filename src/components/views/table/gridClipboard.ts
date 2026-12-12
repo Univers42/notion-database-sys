@@ -23,6 +23,7 @@
  * adds rows.
  */
 
+import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 import type { Page, SchemaProperty } from '../../../types/database';
 import { semanticValue, type CellValueSource } from '../../../store/slices/cellValues';
 import { clearValueFor, isClearableType, type CellRange } from './gridKeyboard';
@@ -91,7 +92,9 @@ function valueText(value: unknown): string {
 /** The text a copied cell puts on the clipboard: what the cell shows, computed
  *  values (formula, rollup, related titles) included. */
 export function cellCopyText(source: CellValueSource, page: Page, prop: SchemaProperty): string {
-  return valueText(semanticValue(source, page, prop));
+  const value = semanticValue(source, page, prop);
+  if (prop.type === 'number' && isLiveDatabaseId(page.databaseId) && Object.is(value, -0)) return '-0';
+  return valueText(value);
 }
 
 function optionId(prop: SchemaProperty, label: string): string | undefined {

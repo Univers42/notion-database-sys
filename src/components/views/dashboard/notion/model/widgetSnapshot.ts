@@ -6,6 +6,7 @@
 // Values that are ids (people, relations, files) are left out: they say
 // nothing to a reader, and a person's id is not the widget's content.
 
+import { isLiveDatabaseId } from '../../../../../store/live/liveTypes';
 import type {
   DashboardViewWidget, Page, SchemaProperty, ViewConfig, ViewSettings,
 } from '../../../../../types/database';
@@ -30,7 +31,7 @@ function oneLine(text: string, max: number): string {
 }
 
 /** A cell as words, or null when it is empty or holds ids. */
-export function snapshotValue(raw: unknown, property: SchemaProperty): string | null {
+export function snapshotValue(raw: unknown, property: SchemaProperty, isLiveRow = false): string | null {
   if (ID_VALUED.has(property.type)) return null;
   // Words, not the cell's ✓/— marks: an unchecked box is information too.
   if (property.type === 'checkbox') return raw ? 'yes' : 'no';
@@ -40,11 +41,12 @@ export function snapshotValue(raw: unknown, property: SchemaProperty): string | 
     return oneLine(labels.join(', '), MAX_VALUE_CHARS);
   }
   if (raw !== null && typeof raw === 'object') return null;
-  const text = formatCellValue(raw, property);
+  const text = formatCellValue(raw, property, isLiveRow);
   return text === '—' ? null : oneLine(text, MAX_VALUE_CHARS) || null;
 }
 
 export interface SnapshotInput<R> {
+  isLiveRow?: boolean;
   /** The view's visible property ids, in their order. */
   visibleProperties: readonly string[];
   properties: Readonly<Record<string, SchemaProperty>>;
@@ -64,7 +66,7 @@ function cappedLines<T>(items: readonly T[], line: (item: T) => string): string[
 }
 
 /** The record count, then one line per record: its title and its visible values. */
-export function widgetSnapshot<R>({ visibleProperties, properties, records, total = records.length, titleOf, valueOf }: SnapshotInput<R>): string {
+export function widgetSnapshot<R>({ isLiveRow = false, visibleProperties, properties, records, total = records.length, titleOf, valueOf }: SnapshotInput<R>): string {
   const shown = visibleProperties
     .map(id => properties[id])
     // Ids are dropped BEFORE the cap, so they take no room from the words.
@@ -76,7 +78,7 @@ export function widgetSnapshot<R>({ visibleProperties, properties, records, tota
     : `${total.toLocaleString()} ${noun}`;
   return [head, ...cappedLines(records, record => {
     const cells = shown.flatMap(property => {
-      const text = snapshotValue(valueOf(record, property.id), property);
+      const text = snapshotValue(valueOf(record, property.id), property, isLiveRow);
       return text ? [`${property.name}: ${text}`] : [];
     });
     const title = oneLine(titleOf(record), MAX_VALUE_CHARS) || 'Untitled';
@@ -135,9 +137,11 @@ export function widgetQuote({ widget, view, properties, pages, chartResult, titl
   if (widget.chart) {
     return chartSnapshot(chartResult ?? EMPTY_CHART_RESULT, chartMeasure({ ...view.settings, ...widget.chart }, properties));
   }
+  const isLiveRow = isLiveDatabaseId(pages[0]?.databaseId);
   if (widget.records) {
     const { showPropertyId } = widget.records;
     return widgetSnapshot({
+      isLiveRow,
       visibleProperties: showPropertyId ? [showPropertyId] : [],
       properties,
       records: sortRecords(pages, widget.records, valueOf),
@@ -146,5 +150,5 @@ export function widgetQuote({ widget, view, properties, pages, chartResult, titl
       valueOf,
     });
   }
-  return widgetSnapshot({ visibleProperties: view.visibleProperties, properties, records: pages, titleOf, valueOf });
+  return widgetSnapshot({ isLiveRow, visibleProperties: view.visibleProperties, properties, records: pages, titleOf, valueOf });
 }

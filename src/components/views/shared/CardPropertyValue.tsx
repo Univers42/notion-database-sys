@@ -10,10 +10,11 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 import React from 'react';
 import { Paperclip } from 'lucide-react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
-import { safeDateFormat } from '../../../utils/format';
+import { formatLiveNumber, safeDateFormat } from '../../../utils/format';
 import { formatDateValue } from '../timeline/timelineDatePickerTypes';
 import { safeString } from '../../../utils/safeString';
 import type { Page, SchemaProperty, PropertyValue } from '../../../types/database';
@@ -111,6 +112,9 @@ export function CardPropertyValue({ prop, val, page, databaseId, wrap }: Readonl
         </span>
       );
     case 'number': {
+      if (isLiveDatabaseId(databaseId)) {
+        return <span className={cn('text-xs text-ink-body tabular-nums')}>{formatLiveNumber(val, true)}</span>;
+      }
       const n = Number(val);
       return <span className={cn('text-xs text-ink-body tabular-nums')}>{Number.isFinite(n) ? n.toLocaleString() : safeString(val)}</span>;
     }
