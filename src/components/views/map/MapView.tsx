@@ -120,7 +120,12 @@ export function MapView() {
     id: mp.page.id,
     lat: mp.lat,
     lng: mp.lng,
-    weight: sizeProp ? Math.max(0, Number(mp.page.properties[sizeProp.id]) || 0) : 1,
+    weight: sizeProp
+      ? (() => {
+          const raw = mp.page.properties[sizeProp.id];
+          return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, raw) : 0;
+        })()
+      : 1,
     title: getPageTitle(mp.page) || 'Untitled',
     color: optionColorToCss(mp.color) || undefined,
   })), [mappablePages, sizeProp, getPageTitle]);

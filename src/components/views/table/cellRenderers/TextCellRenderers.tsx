@@ -26,6 +26,7 @@ import React from 'react';
 import type { CellRendererProps } from '../CellRenderer';
 import { ArrowUpRight } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
+import { formatLiveNumber } from '../../../../utils/format';
 import { InlineInput } from './InlineInput';
 
 /** Renders a title or text cell with inline editing and an "Open" button for title type. */
@@ -64,7 +65,7 @@ export function renderNumber(p: CellRendererProps): React.ReactNode {
   }
   return (
     <div className={cn("text-sm text-ink tabular-nums truncate")}>
-      {value != null && value !== '' ? Number(value).toLocaleString() : <span className={cn("text-ink-muted")}>Empty</span>}
+      {value != null && value !== '' ? formatLiveNumber(value, page.id.startsWith('baas:')) : <span className={cn("text-ink-muted")}>Empty</span>}
     </div>
   );
 }

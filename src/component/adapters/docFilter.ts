@@ -77,6 +77,8 @@ function compareValues(a: unknown, b: unknown): number {
 
   const aNumber = Number(a);
   const bNumber = Number(b);
+  if (typeof a === 'number' && Number.isFinite(aNumber) && typeof b === 'string' && Number.isNaN(bNumber)) return -1;
+  if (typeof b === 'number' && Number.isFinite(bNumber) && typeof a === 'string' && Number.isNaN(aNumber)) return 1;
   if (!Number.isNaN(aNumber) && !Number.isNaN(bNumber)) return aNumber - bNumber;
 
   const aDate = Date.parse(String(a));

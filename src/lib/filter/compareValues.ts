@@ -30,6 +30,16 @@ export function compareValues(a: unknown, b: unknown, direction: 'asc' | 'desc')
   const aEmpty = isEmpty(a);
   const bEmpty = isEmpty(b);
   if (aEmpty || bEmpty) return Number(aEmpty) - Number(bEmpty);
+  const aFiniteNumber = typeof a === 'number' && Number.isFinite(a);
+  const bFiniteNumber = typeof b === 'number' && Number.isFinite(b);
+  if (aFiniteNumber && typeof b === 'string') {
+    const bNumber = Number(b);
+    if (!Number.isFinite(bNumber)) return -1;
+  }
+  if (bFiniteNumber && typeof a === 'string') {
+    const aNumber = Number(a);
+    if (!Number.isFinite(aNumber)) return 1;
+  }
   if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, undefined, { numeric: true }) * mult;
   if (typeof a === 'number' && typeof b === 'number') return (a - b) * mult;
   if (typeof a === 'boolean' && typeof b === 'boolean') return ((a ? 1 : 0) - (b ? 1 : 0)) * mult;

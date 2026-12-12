@@ -175,7 +175,9 @@ export function formatFormulaResult(result: unknown): unknown {
 export function computeRollup(fn: string, values: readonly unknown[]): unknown {
   const raw = values.flatMap(v => (Array.isArray(v) ? v : [v]));
   const nonEmpty = raw.filter(v => v !== undefined && v !== null && v !== '' && v !== false);
-  const nums = nonEmpty.map(Number).filter(n => !Number.isNaN(n));
+  const nums = nonEmpty
+    .map(v => typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : null)
+    .filter((n): n is number => n !== null && Number.isFinite(n));
 
   switch (fn) {
     case 'show_original': return raw;

@@ -13,7 +13,7 @@
 /**
  * Engine row values → notion cell values for the live-mapped properties
  * (see liveSchemaMapper for the type mapping). Decode rules:
- * - number stays number (string numerics coerced, non-finite → null)
+ * - number stays number (string numerics coerced, non-empty non-numeric strings kept)
  * - checkbox → boolean; date → the ISO string shape the views format
  * - relation: the FK scalar becomes `[<live page id>]` in the target table
  *   (`baas:<dbId>:<refTable>:<fk>`) so the views resolve names lazily
@@ -103,6 +103,13 @@ export function toNumberValue(raw: unknown): number | null {
   return null;
 }
 
+/** Non-empty engine text that a number property cannot coerce stays raw data. */
+function decodeNumberValue(raw: unknown): number | string | null {
+  const numeric = toNumberValue(raw);
+  if (numeric !== null) return numeric;
+  return typeof raw === 'string' && raw.trim() !== '' ? raw : null;
+}
+
 /** One engine cell → the notion value shape its mapped property expects. */
 export function decodeLiveValue(
   raw: unknown,
@@ -121,7 +128,7 @@ export function decodeLiveValue(
     case 'checkbox':
       return Boolean(raw);
     case 'number':
-      return toNumberValue(raw);
+      return decodeNumberValue(raw);
     case 'date':
       return toDisplayString(raw); // ISO string — the shape used by seed state
     case 'select':

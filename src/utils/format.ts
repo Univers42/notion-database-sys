@@ -13,6 +13,7 @@
 import { format, parseISO, isValid } from 'date-fns';
 import type { SchemaProperty, PropertyValue } from '../types/database';
 import { safeString } from './safeString';
+import { liveColumnStyle } from '../store/live/liveSchemaMapper';
 
 /** Input accepted by date-formatting helpers. */
 type DateInput = string | Date | undefined;
@@ -29,6 +30,24 @@ export function formatNumber(val: number): string {
   if (Math.abs(val) >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
   if (Math.abs(val) >= 10_000)   return `${(val / 1_000).toFixed(1)}K`;
   return val.toLocaleString();
+}
+
+/** Shared number-cell formatting for live exact and ordinary/friendly views. */
+export function formatLiveNumber(value: unknown, isLiveRow: boolean): string {
+  if (typeof value === 'string') {
+    if (value.trim() === '') return '';
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return value;
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return String(value);
+    if (liveColumnStyle() === 'exact' && isLiveRow) return String(value);
+  }
+  return typeof value === 'string'
+    ? Number(value).toLocaleString()
+    : typeof value === 'number'
+      ? value.toLocaleString()
+      : String(value);
 }
 
 /**
@@ -135,9 +154,9 @@ export function toDateInputValue(value: unknown): string {
  * @param prop - The schema definition for this property (provides type and options).
  * @returns Human-readable string, or "—" for empty/null values.
  */
-export function formatCellValue(val: PropertyValue, prop: SchemaProperty): string {
+export function formatCellValue(val: PropertyValue, prop: SchemaProperty, isLiveRow = false): string {
   if (val === undefined || val === null || val === '') return '—';
-  if (prop.type === 'number') return Number(val).toLocaleString();
+  if (prop.type === 'number') return formatLiveNumber(val, isLiveRow);
   if (prop.type === 'select' || prop.type === 'status') {
     const opt = prop.options?.find(o => o.id === val);
     return opt?.value ?? safeString(val);
