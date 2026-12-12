@@ -100,24 +100,23 @@ export function postLiveDdl(
 
 /** `<pk>` (joined `:` for composite keys) → a filter on the pk columns, with
  *  numeric pk segments coerced so SQL engines match typed columns. */
-export function livePkFilter(table: LiveTableSchema, pk: string): Record<string, unknown> {
+export function livePkFilter(table: LiveTableSchema, pk: string | readonly string[]): Record<string, unknown> {
   const columns = table.primary_key;
-  const parts = decodeLiveKey(pk, columns.length);
-  const filter: Record<string, unknown> = {};
-  columns.forEach((name, index) => {
+  const parts = typeof pk === 'string' ? decodeLiveKey(pk, columns.length) : pk;
+  if (!columns.length || parts.length !== columns.length) throw new Error('Incomplete primary key.');
+  return Object.fromEntries(columns.map((name, index) => {
     const part = parts[index];
     const column = table.columns.find((candidate) => candidate.name === name);
     if (column?.normalized_type === 'bigint') {
-      filter[name] = bigintWireValue(part);
-      return;
+      return [name, bigintWireValue(part)];
     }
     const numeric = column && PK_NUMERIC_TYPES.has(column.normalized_type) && part.trim() !== '';
     const parsed = numeric ? Number(part) : null;
-    filter[name] = parsed !== null && Number.isFinite(parsed) && Number.isSafeInteger(parsed)
+    const value = parsed !== null && Number.isFinite(parsed) && Number.isSafeInteger(parsed)
       ? parsed
       : part;
-  });
-  return filter;
+    return [name, value];
+  }));
 }
 
 /** Persisted intents can predate the current schema or key encoding. */

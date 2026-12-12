@@ -31,15 +31,16 @@ function Grid({ id, data }: { id: string; data: GridData }) {
   const visible = useMemo(() => visibleColumns(columns, left, width), [columns, left, width]);
   return (
     <div className="flex min-h-0 min-w-0 h-full flex-1 [.database-view-compact_&]:h-[60vh] flex-col bg-surface-primary text-ink-body">
-      <WindowedStatusBar id={id} filtered={data.filtered} count={count} reachable={reachable} />
-      <div ref={ref} role="grid" tabIndex={0} aria-readonly="true" aria-label="All rows"
+      <WindowedStatusBar reason={data.readOnlyReason} error={data.edits?.error()}
+        id={id} filtered={data.filtered} count={count} reachable={reachable} />
+      <div ref={ref} role="grid" tabIndex={0} aria-readonly={!data.edits} aria-label="All rows"
         aria-colcount={columns.length + 1} aria-rowcount={count?.exact ? count.n : -1}
         className="odb-table-scroll isolate flex-1 overflow-auto [overflow-anchor:none]">
         <div className="min-w-full" style={{ height: spacer + ROW, width: NUMBER_WIDTH + COLUMN * columns.length }}>
           <div className="sticky top-0">
             <WindowedHeader {...visible} />
             <div className="overflow-clip" style={{ height: Math.min(height, spacer) }}>
-              <WindowedRows data={data} columns={visible} layout={layout} reachable={reachable} retry={retry} />
+              <WindowedRows data={data} columns={visible} layout={layout} height={height} reachable={reachable} retry={retry} />
             </div>
           </div>
         </div>

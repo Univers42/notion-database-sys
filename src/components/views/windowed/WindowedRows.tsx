@@ -10,15 +10,21 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import { getCellTag, type DecodedWindowBlock, type WindowCellValue } from '../../../store/window/windowQuery';
+import { rowIdentity, type WindowEdits } from '../../../store/window/windowEdits';
+import { WindowedCellEditor } from './WindowedCellEditor';
 import { BLOCK, type GridData } from './useWindowSource';
 import { cellTitle, rightAligned, windowedCellText } from './windowedCellText';
 import type { VisibleColumns } from './WindowedHeader';
-import type { rowLayout } from './windowedLayout';
+import { ROW, type rowLayout } from './windowedLayout';
 
 interface SlotProps {
   row: number;
+  visible: boolean;
+  edits?: WindowEdits;
+  identityKey?: string;
+  overlay?: ReadonlyMap<string, WindowCellValue>;
   shown: boolean;
   columns: VisibleColumns;
   retry: () => void;
@@ -31,10 +37,33 @@ const cell = 'w-[180px] shrink-0 truncate border-r border-line px-2';
 const numeric = cell + ' text-right';
 const empty = cell + ' text-ink-muted opacity-60';
 
-function cells({ row, columns, block, values }: SlotProps) {
-  return columns.columns.map(({ type }, index) => {
+interface EditableProps {
+  edits: WindowEdits;
+  identityKey: string;
+  column: string;
+  value: WindowCellValue;
+  col: number;
+  className: string;
+}
+
+function EditableCell({ edits, identityKey, column, value, col, className }: EditableProps) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div role="gridcell" aria-colindex={col + 2} className={className + ' relative'}
+      onDoubleClick={() => setEditing(true)}>
+      {editing ? (
+        <WindowedCellEditor edits={edits} identity={JSON.parse(identityKey) as string[]} column={column}
+          initial={value === null ? '' : String(value)} close={() => setEditing(false)} />
+      ) : value === null ? 'NULL' : String(value)}
+    </div>
+  );
+}
+
+function cells({ row, columns, block, values, edits, identityKey, overlay, visible }: SlotProps) {
+  return columns.columns.map(({ type, name }, index) => {
     const col = columns.first + index;
-    const value = values?.[col];
+    const saved = overlay?.get(name);
+    const value = saved === undefined ? values?.[col] : saved;
     if (value === undefined) {
       return (
         <div key={col} role="gridcell" aria-colindex={col + 2} data-placeholder="true" className={cell}>
@@ -42,11 +71,16 @@ function cells({ row, columns, block, values }: SlotProps) {
         </div>
       );
     }
-    const tag = block && getCellTag(block, row % BLOCK, col);
+    const rawTag = block && getCellTag(block, row % BLOCK, col);
+    const tag = saved === undefined ? rawTag : undefined;
     const align = rightAligned(value, type, tag);
+    if (visible && identityKey && edits && !rawTag && edits.editable(name)) {
+      return <EditableCell key={JSON.stringify([identityKey, name])} edits={edits} identityKey={identityKey}
+        column={name} value={value} col={col} className={value === null ? empty : align ? numeric : cell} />;
+    }
     const dim = value === null && !tag;
     return (
-      <div key={col} role="gridcell" aria-colindex={col + 2} title={cellTitle(tag)}
+      <div key={col} role="gridcell" aria-readonly="true" aria-colindex={col + 2} title={cellTitle(tag)}
         className={dim ? empty : align ? numeric : cell}>
         {windowedCellText(value, tag, type)}
       </div>
@@ -78,11 +112,12 @@ interface RowsProps {
   layout: ReturnType<typeof rowLayout>;
   columns: VisibleColumns;
   reachable: number;
+  height: number;
   retry: () => void;
 }
 
-export function WindowedRows({ data, layout, columns, reachable, retry }: RowsProps) {
-  const { source, cache } = data;
+export function WindowedRows({ data, layout, columns, reachable, retry, height }: RowsProps) {
+  const { source, cache, edits } = data;
   const firstError = source.blockError(0);
   if (firstError !== undefined && layout.first < 0) {
     return (
@@ -97,11 +132,18 @@ export function WindowedRows({ data, layout, columns, reachable, retry }: RowsPr
       {Array.from({ length: layout.slots }, (_, slot) => {
         const row = layout.first + slot;
         const shown = row >= 0 && row < reachable;
+        const block = shown ? cache.peek(Math.floor(row / BLOCK)) : undefined;
+        const values = shown ? source.rowAt(row) : undefined;
+        const identity = edits && block && values && rowIdentity(block.cols, edits.primaryKey, values,
+          col => getCellTag(block, row % BLOCK, col));
+        const identityKey = identity && JSON.stringify(identity);
+        const top = layout.translate + slot * ROW;
         return (
-          <Slot key={slot} row={row} shown={shown} columns={columns} retry={retry}
+          <Slot key={row} edits={edits} visible={top + ROW > 0 && top < height}
+            identityKey={identityKey} overlay={identityKey ? edits?.snapshot(identityKey) : undefined}
+            row={row} shown={shown} columns={columns} retry={retry}
             error={shown ? source.blockError(row) : undefined}
-            block={shown ? cache.peek(Math.floor(row / BLOCK)) : undefined}
-            values={shown ? source.rowAt(row) : undefined} />
+            block={block} values={values} />
         );
       })}
     </div>
