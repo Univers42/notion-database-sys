@@ -34,7 +34,36 @@ function postTableWindow<TReq, TRes>(
   signal: AbortSignal,
 ): Promise<TRes> {
   const path = `/api/databases/${encodeURIComponent(dbId)}/tables/${encodeURIComponent(table)}`;
-  return requestLive<TRes>(path, { method: 'POST', body: JSON.stringify(request), signal });
+  return retryWhileBusy(() => requestLive<TRes>(path, { method: 'POST', body: JSON.stringify(request), signal }), signal);
+}
+
+const BUSY_WAITS_MS = [150, 400, 1000];
+
+const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+/**
+ * The router answers 429 when its few heavy-read slots are taken (ruling huge-tables); the
+ * slot frees when the read in it ends, so the same request is sent again after a short wait.
+ * Caveat: three waits, 1.55 s in all. A table held busy for longer (several unindexed sorts
+ * at once) still fails, and the grid shows its retry message.
+ */
+export async function retryWhileBusy<T>(
+  send: () => Promise<T>,
+  signal: AbortSignal,
+  wait: (ms: number, signal: AbortSignal) => Promise<void> = pause,
+): Promise<T> {
+  for (const ms of BUSY_WAITS_MS) {
+    try {
+      return await send();
+    } catch (error) {
+      if ((error as { status?: number }).status !== 429 || signal.aborted) throw error;
+      await wait(ms, signal);
+    }
+  }
+  return send();
 }
 
 export function fetchLiveWindow(
