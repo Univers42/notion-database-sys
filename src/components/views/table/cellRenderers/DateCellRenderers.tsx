@@ -18,13 +18,12 @@ import {
   formatDateValue, DEFAULT_DATE_FORMAT,
   type DateFormatLabel, type RemindOption,
 } from '../../timeline/timelineDatePickerTypes';
+import { formatCalendarDate, parseCalendarDate } from '../../../../store/live/calendarDate';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
 
 function parseDate(value: unknown): Date | null {
-  if (!value) return null;
-  const d = new Date(safeString(value));
-  return Number.isNaN(d.getTime()) ? null : d;
+  return value ? parseCalendarDate(safeString(value)) : null;
 }
 
 /**
@@ -58,6 +57,7 @@ export function DateCellEditor({ page, prop, value, onUpdate, onStopEditing, dat
   const currentDate = parseDate(value);
   const endDate = parseDate(prop.endPropertyId ? page.properties[prop.endPropertyId] : null);
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime };
+  const serializeDate = (date: Date) => prop.dateIncludeTime ? date.toISOString() : formatCalendarDate(date);
   const persist = (updates: Record<string, unknown>) =>
     storeApi.getState().updateProperty(databaseId, prop.id, updates);
 
@@ -96,14 +96,14 @@ export function DateCellEditor({ page, prop, value, onUpdate, onStopEditing, dat
           onChangeDateFormat={v => persist({ dateFormat: v })}
           onToggleIncludeTime={v => persist({ dateIncludeTime: v })}
           onChangeRemind={v => persist({ dateRemind: v })}
-          onChangeStart={d => onUpdate(page.id, prop.id, d.toISOString())}
+          onChangeStart={d => onUpdate(page.id, prop.id, serializeDate(d))}
           onChangeEnd={d => {
             const endId = prop.endPropertyId;
             if (!endId) return;
             if (!d) { onUpdate(page.id, endId, null); return; }
             // The interval stays valid: an end before the start clamps to it.
             const safe = currentDate && d < currentDate ? currentDate : d;
-            onUpdate(page.id, endId, safe.toISOString());
+            onUpdate(page.id, endId, serializeDate(safe));
           }}
           onToggleEndDate={enabled => {
             if (!enabled) {
@@ -113,8 +113,8 @@ export function DateCellEditor({ page, prop, value, onUpdate, onStopEditing, dat
             const endId = ensurePairedEndProp();
             if (!endId) return;
             const base = currentDate ?? new Date();
-            if (!currentDate) onUpdate(page.id, prop.id, base.toISOString());
-            onUpdate(page.id, endId, addDays(base, 3).toISOString());
+            if (!currentDate) onUpdate(page.id, prop.id, serializeDate(base));
+            onUpdate(page.id, endId, serializeDate(addDays(base, 3)));
           }}
           onClear={() => {
             onUpdate(page.id, prop.id, null);
@@ -138,8 +138,8 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
     );
   }
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime };
-  const label = formatDateValue(value, fmtOpts);
-  const endLabel = prop.endPropertyId ? formatDateValue(page.properties[prop.endPropertyId], fmtOpts) : null;
+  const label = formatDateValue(parseDate(value), fmtOpts);
+  const endLabel = prop.endPropertyId ? formatDateValue(parseDate(page.properties[prop.endPropertyId]), fmtOpts) : null;
   return (
     <div className={cn("text-sm text-ink-body truncate whitespace-nowrap")}>
       {label
