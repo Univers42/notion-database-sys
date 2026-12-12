@@ -14,6 +14,7 @@ import React from 'react';
 import { Paperclip } from 'lucide-react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { safeDateFormat } from '../../../utils/format';
+import { formatDateValue } from '../timeline/timelineDatePickerTypes';
 import { safeString } from '../../../utils/safeString';
 import type { Page, SchemaProperty, PropertyValue } from '../../../types/database';
 import { cn } from '../../../utils/cn';
@@ -85,11 +86,15 @@ export function CardPropertyValue({ prop, val, page, databaseId, wrap }: Readonl
       );
     }
     case 'date':
-    case 'due_date':
-      return <span className={cn('text-xs text-ink-body')}>{safeDateFormat(val, 'MMM d, yyyy') ?? safeString(val)}</span>;
+    case 'due_date': {
+      const label = prop.dateIncludeTime || prop.dateFormat
+        ? formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime })
+        : safeDateFormat(val);
+      return <span className={cn('text-xs text-ink-body')}>{label ?? safeString(val)}</span>;
+    }
     case 'created_time':
     case 'last_edited_time':
-      return <span className={cn('text-xs text-ink-muted')}>{safeDateFormat(val, 'MMM d, yyyy') ?? safeString(val)}</span>;
+      return <span className={cn('text-xs text-ink-muted')}>{formatDateValue(val) ?? safeString(val)}</span>;
     case 'user':
     case 'person':
     case 'assigned_to':

@@ -15,6 +15,7 @@
 // callbacks (the timelineDragUtils shape) so they unit-test with stubs and the
 // hook stays a thin wiring layer.
 
+import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
 import { addDays } from 'date-fns';
 import type { CalendarDragKind, CalEvent, CellRect, DayKey } from './calendarTypes';
 import { diffDayKeys, fromDayKey } from './calendarGrid';
@@ -89,7 +90,8 @@ export function previewDrag(
 
 /** Shifts an ISO datetime by whole days, keeping its time-of-day. */
 export function shiftIsoPreservingTime(iso: string, days: number): string {
-  return addDays(new Date(iso), days).toISOString();
+  const date = parseCalendarDate(iso);
+  return date ? serializeCalendarEdit(addDays(date, days), iso, iso.length > 10) : iso;
 }
 
 type UpdateFn = (pageId: string, propId: string, value: string) => void;

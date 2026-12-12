@@ -28,6 +28,7 @@
  * Property ids = column names (deterministic across reloads).
  */
 
+import { isTimestampColumn } from './calendarDate';
 import { mysqlSetValues } from './liveTagColumns';
 import type { SchemaProperty } from '../../component/types';
 // Type-only (erased at runtime): node:test never needs to resolve the alias.
@@ -126,12 +127,15 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
   }
   const setValues = mysqlSetValues(column.native_type);
   if (setValues) return { ...base, type: 'multi_select', options: enumOptions(setValues) };
+  if (!column.inferred && isTimestampColumn(column)) {
+    return { ...base, type: 'date', dateIncludeTime: true };
+  }
   if (column.inferred || READ_ONLY_RENDERED_TYPES.has(column.normalized_type)) {
     return { ...base, type: 'id' };
   }
   if (column.normalized_type === 'boolean') return { ...base, type: 'checkbox' };
   if (NUMERIC_TYPES.has(column.normalized_type)) return { ...base, type: 'number' };
-  if (column.normalized_type === 'date' || column.normalized_type === 'datetime') {
+  if (column.normalized_type === 'date') {
     return { ...base, type: 'date' };
   }
   if (column.normalized_type === 'enum') {

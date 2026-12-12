@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { parseCalendarDate } from '../../../store/live/calendarDate';
 import React from 'react';
 import { addDays, format } from 'date-fns';
 import {
@@ -70,9 +71,9 @@ export function computeBarMeta(
   const colorSet = getBarColorSet(statusOpt);
   const statusLabel = statusOpt?.value ?? '';
   const pgStart = startPropId && pageProps[startPropId]
-    ? new Date(pageProps[startPropId] as string) : null;
+    ? parseCalendarDate(pageProps[startPropId]) : null;
   const pgEnd = endPropId && pageProps[endPropId]
-    ? new Date(pageProps[endPropId] as string) : null;
+    ? parseCalendarDate(pageProps[endPropId]) : null;
   const dateLabel = pgStart ? compactDateRange(pgStart, pgEnd ?? null) : '';
   return { colorSet, statusLabel, dateLabel };
 }

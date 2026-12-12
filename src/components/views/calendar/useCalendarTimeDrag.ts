@@ -16,6 +16,7 @@
 // range from the press slot. Day columns are hit by x (data-cal-timecol),
 // minutes by y inside the column.
 
+import { parseCalendarDate } from '../../../store/live/calendarDate';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { differenceInCalendarDays } from 'date-fns';
 import { offsetPxToMinutes, withMinutesOfDay } from './model/calendarTimeGrid';
@@ -158,7 +159,9 @@ export function useCalendarTimeDrag({
     }
     if (!origin || !hasMoved) return;
     if (kind === 'move') {
-      const dayDelta = differenceInCalendarDays(fromDayKey(dayKey), new Date(origin.startIso));
+      const start = parseCalendarDate(origin.startIso);
+      if (!start) return;
+      const dayDelta = differenceInCalendarDays(fromDayKey(dayKey), start);
       const movedStart = withMinutesOfDay(shiftIsoPreservingTime(origin.startIso, dayDelta), startMin);
       updatePageProperty(origin.pageId, startPropId, movedStart);
       if (origin.endIso) {

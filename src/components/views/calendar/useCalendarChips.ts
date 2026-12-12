@@ -14,8 +14,8 @@
 // Color precedence: conditional-color rules → first select option's class →
 // the accent default (same ladder the table/board/gallery apply).
 
+import { formatClock } from '../../../store/live/calendarDate';
 import { useMemo } from 'react';
-import { format } from 'date-fns';
 import { colorForPage } from '../../../lib/conditionalColor';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import type { ConditionalColorRule } from '@notion-db/contract-types';
@@ -50,7 +50,7 @@ export function useCalendarChips(
         title: getPageTitle(page),
         icon: page.icon,
         timeLabel: startProp.dateIncludeTime && !ev.isRanged
-          ? format(new Date(ev.startIso), 'HH:mm')
+          ? formatClock(ev.startIso)
           : null,
         color: token
           ? { tint: token.tint, accent: token.accent }

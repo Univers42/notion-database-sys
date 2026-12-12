@@ -13,6 +13,7 @@
 // ─── calendarEvents — property resolution + page→event normalization ────────
 // Pure (no React/DOM; type-only imports).
 
+import { parseCalendarDate } from '../../../../store/live/calendarDate';
 import type { Page, SchemaProperty } from '../../../../types/database';
 import type { CalEvent, DayKey } from './calendarTypes';
 import { toDayKey, diffDayKeys } from './calendarGrid';
@@ -41,8 +42,7 @@ export function resolveCalendarProps(
 
 function parseIso(value: unknown): Date | null {
   if (typeof value !== 'string' || !value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return parseCalendarDate(value);
 }
 
 /**

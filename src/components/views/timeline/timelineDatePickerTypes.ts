@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { formatClock, parseCalendarDate } from '../../../store/live/calendarDate';
 export const DATE_FORMATS = [
   { label: 'Full date',  fmt: 'MMM d, yyyy' },
   { label: 'Month/Day/Year', fmt: 'MM/dd/yyyy' },
@@ -83,12 +84,12 @@ export function formatDateValue(
   opts?: { format?: string; includeTime?: boolean },
 ): string | null {
   if (value === null || value === undefined || value === '') return null;
-  const d = value instanceof Date ? value : new Date(value as string | number);
-  if (Number.isNaN(d.getTime())) return null;
+  const d = parseCalendarDate(value);
+  if (!d) return null;
   const entry = DATE_FORMATS.find(f => f.label === (opts?.format ?? DEFAULT_DATE_FORMAT)) ?? DATE_FORMATS[0];
   const base = formatWithPattern(d, entry.fmt);
   if (!opts?.includeTime) return base;
-  return `${base} ${formatWithPattern(d, 'h:mm a')}`;
+  return `${base} ${formatClock(value, d)}`;
 }
 
 function formatWithPattern(d: Date, pattern: string): string {
@@ -102,9 +103,6 @@ function formatWithPattern(d: Date, pattern: string): string {
   return isoFallback(d, pattern);
 }
 
-// Kept dependency-light: date-fns format is imported by callers; here we lean
-// on the picker hook's date-fns import indirectly via a tiny manual formatter
-// for the handful of patterns we support, so this module stays import-free.
 function isoFallback(d: Date, pattern: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -116,11 +114,6 @@ function isoFallback(d: Date, pattern: string): string {
     case 'MM/dd/yyyy': return `${MM}/${dd}/${yyyy}`;
     case 'dd/MM/yyyy': return `${dd}/${MM}/${yyyy}`;
     case 'yyyy/MM/dd': return `${yyyy}/${MM}/${dd}`;
-    case 'h:mm a': {
-      const h = d.getHours();
-      const h12 = h % 12 === 0 ? 12 : h % 12;
-      return `${h12}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
-    }
     default: return `${months[d.getMonth()]} ${d.getDate()}, ${yyyy}`;
   }
 }

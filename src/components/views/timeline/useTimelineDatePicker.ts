@@ -20,6 +20,13 @@ import type { TimelineDatePickerProps, DateFormatLabel, RemindOption } from './t
 import { DATE_FORMATS } from './timelineDatePickerTypes';
 
 
+function preserveTime(day: Date, source: Date | null): Date {
+  if (!source) return day;
+  const result = new Date(day);
+  result.setHours(source.getHours(), source.getMinutes(), source.getSeconds(), source.getMilliseconds());
+  return result;
+}
+
 export function useTimelineDatePicker(props: Readonly<TimelineDatePickerProps>) {
   const {
     anchorRect, startDate, endDate, hasEndDate,
@@ -59,7 +66,7 @@ export function useTimelineDatePicker(props: Readonly<TimelineDatePickerProps>) 
     const [h, m] = hhmm.split(':').map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return null;
     const d = new Date(base ?? new Date());
-    d.setHours(h, m, 0, 0);
+    d.setHours(h, m, base?.getSeconds() ?? 0, base?.getMilliseconds() ?? 0);
     return d;
   }, []);
   const handleStartTimeChange = useCallback((hhmm: string) => {
@@ -142,14 +149,14 @@ export function useTimelineDatePicker(props: Readonly<TimelineDatePickerProps>) 
   const handleDayClick = useCallback(
     (day: Date) => {
       if (selectingEnd && hasEndDate) {
-        onChangeEnd(day);
+        onChangeEnd(preserveTime(day, includeTime ? endDate : null));
         setSelectingEnd(false);
       } else {
-        onChangeStart(day);
+        onChangeStart(preserveTime(day, includeTime ? startDate : null));
         if (hasEndDate) setSelectingEnd(true);
       }
     },
-    [selectingEnd, hasEndDate, onChangeStart, onChangeEnd],
+    [selectingEnd, hasEndDate, onChangeStart, onChangeEnd, includeTime, startDate, endDate],
   );
 
   const inRange = useCallback(
@@ -177,13 +184,13 @@ export function useTimelineDatePicker(props: Readonly<TimelineDatePickerProps>) 
     const parsed = parse(inputValue, 'MMM d, yyyy', new Date());
     if (isValid(parsed)) {
       if (selectingEnd && hasEndDate) {
-        onChangeEnd(parsed);
+        onChangeEnd(preserveTime(parsed, includeTime ? endDate : null));
       } else {
-        onChangeStart(parsed);
+        onChangeStart(preserveTime(parsed, includeTime ? startDate : null));
       }
       setCurrentMonth(parsed);
     }
-  }, [inputValue, selectingEnd, hasEndDate, onChangeStart, onChangeEnd]);
+  }, [inputValue, selectingEnd, hasEndDate, onChangeStart, onChangeEnd, includeTime, startDate, endDate]);
 
 
   const handleToggleEnd = useCallback(() => {

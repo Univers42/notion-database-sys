@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { parseCalendarDate, serializeCalendarEdit } from '../../../store/live/calendarDate';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
@@ -123,10 +124,12 @@ export function TimelineView() {
 
   const dpPage = datePicker ? pages.find(p => p.id === datePicker.pageId) ?? null : null;
   let dpStartDate: Date | null = null;
-  if (dpPage && startProp && dpPage.properties[startProp.id]) dpStartDate = new Date(dpPage.properties[startProp.id]);
+  if (dpPage && startProp && dpPage.properties[startProp.id]) dpStartDate = parseCalendarDate(dpPage.properties[startProp.id]);
   let dpEndDate: Date | null = null;
-  if (dpPage && endProp && dpPage.properties[endProp.id]) dpEndDate = new Date(dpPage.properties[endProp.id]);
-  const dpHasEnd = dpEndDate !== null && dpEndDate !== undefined;
+  if (dpPage && endProp && dpPage.properties[endProp.id]) dpEndDate = parseCalendarDate(dpPage.properties[endProp.id]);
+  const dpHasEnd = dpEndDate !== null;
+  const serializeDate = (date: Date, id: string) =>
+    serializeCalendarEdit(date, dpPage?.properties[id], !!startProp?.dateIncludeTime);
 
   useEffect(() => {
     if (scrollRef.current && todayIdx >= 0) {
@@ -206,9 +209,9 @@ export function TimelineView() {
           onChangeDateFormat={v => storeApi.getState().updateProperty(dbId, startProp.id, { dateFormat: v })}
           onToggleIncludeTime={v => storeApi.getState().updateProperty(dbId, startProp.id, { dateIncludeTime: v })}
           onChangeRemind={v => storeApi.getState().updateProperty(dbId, startProp.id, { dateRemind: v })}
-          onChangeStart={d => updatePageProperty(datePicker.pageId, startProp.id, d.toISOString())}
+          onChangeStart={d => updatePageProperty(datePicker.pageId, startProp.id, serializeDate(d, startProp.id))}
           onChangeEnd={d => {
-            if (d) { const ep = ensureEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, d.toISOString()); }
+            if (d) { const ep = ensureEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, serializeDate(d, ep.id)); }
             else { const ep = findEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, null); }
           }}
           onToggleEndDate={enabled => {

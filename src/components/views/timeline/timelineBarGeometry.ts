@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { parseCalendarDate } from '../../../store/live/calendarDate';
 import { differenceInDays } from 'date-fns';
 import type { Page } from '../../../types/database';
 import type { TimelineConfig, BarGeometry } from './timelineHelperTypes';
@@ -34,15 +35,15 @@ export function getBarGeometry(
   const startVal = page.properties[startPropId];
   if (!startVal) return null;
 
-  const pageStart = new Date(startVal);
-  if (Number.isNaN(pageStart.getTime())) return null;
+  const pageStart = parseCalendarDate(startVal);
+  if (!pageStart) return null;
 
   /* Determine if the page has a real end-date. */
   let pageEnd: Date | null = null;
   let hasEndDate = false;
   if (endPropId && page.properties[endPropId]) {
-    const d = new Date(page.properties[endPropId]);
-    if (!Number.isNaN(d.getTime()) && d > pageStart) {
+    const d = parseCalendarDate(page.properties[endPropId]);
+    if (d && d > pageStart) {
       pageEnd = d;
       hasEndDate = true;
     }

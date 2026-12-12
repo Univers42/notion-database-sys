@@ -15,6 +15,7 @@
 // columns; multi-day / no-time events live in the all-day band on top
 // (the month machinery with uncapped lanes). A red line tracks "now".
 
+import { formatClock } from '../../../store/live/calendarDate';
 import React, { useEffect, useMemo, useState } from 'react';
 import { format, isToday } from 'date-fns';
 import { CalendarWeekRow } from './CalendarWeekRow';
@@ -170,7 +171,7 @@ export function CalendarTimeGridView({
                         ${isDragSource ? 'opacity-40' : ''}`)}
                       style={style}>
                       <span className={cn("opacity-70 tabular-nums mr-1")}>
-                        {format(new Date(chip.ev.startIso), 'HH:mm')}
+                        {formatClock(chip.ev.startIso)}
                       </span>
                       {data.title}
                       <span data-cal-time-resize role="presentation"

@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { parseCalendarDate } from '../../../store/live/calendarDate';
 import { useEffect, useRef } from 'react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { REMIND_OFFSET_MIN } from './timelineDatePickerTypes';
@@ -62,8 +63,8 @@ export function useDateReminders(): void {
             if (page.databaseId !== db.id || page.archived) continue;
             const raw = page.properties[prop.id];
             if (!raw) continue;
-            const event = new Date(raw);
-            if (Number.isNaN(event.getTime())) continue;
+            const event = parseCalendarDate(raw);
+            if (!event) continue;
             const at = event.getTime() - offset * 60_000;
             if (at <= now || at - now > WINDOW_MS) continue;
             const key = `${page.id}:${prop.id}:${at}`;

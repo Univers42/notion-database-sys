@@ -15,11 +15,13 @@
 // events form a CLUSTER that splits its width into side-by-side columns
 // (the classic day-column partitioning Google/Outlook use).
 
+import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
 import { MINUTES_PER_DAY, SLOT_MINUTES } from './calendarTypes';
 
 /** Minutes since local midnight of the ISO's own day. */
 export function minutesOfDay(iso: string): number {
-  const d = new Date(iso);
+  const d = parseCalendarDate(iso);
+  if (!d) return NaN;
   return d.getHours() * 60 + d.getMinutes();
 }
 
@@ -101,7 +103,8 @@ export function nowLineMinutes(now: Date, dayKey: string): number | null {
 
 /** Applies a snapped time-of-day to an ISO datetime, keeping its date. */
 export function withMinutesOfDay(iso: string, minutes: number): string {
-  const d = new Date(iso);
+  const d = parseCalendarDate(iso);
+  if (!d) return iso;
   d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return d.toISOString();
+  return serializeCalendarEdit(d, iso, true);
 }

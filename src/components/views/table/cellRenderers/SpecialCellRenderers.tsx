@@ -22,6 +22,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { parseCalendarDate } from '../../../../store/live/calendarDate';
 import React from 'react';
 import type { CellRendererProps } from '../CellRenderer';
 import type { FileAttachment, SchemaProperty, PropertyValue } from '../../../../types/database';
@@ -128,7 +129,7 @@ export function renderButton(p: CellRendererProps): React.ReactNode {
 /** Renders a due-date cell with urgency badge when editing or displaying. */
 export function renderDueDate(p: CellRendererProps): React.ReactNode {
   const { page, prop, value, isEditing, onUpdate, onStopEditing, databaseId, storeApi, tableRef } = p;
-  const dateVal = value ? new Date(value) : null;
+  const dateVal = parseCalendarDate(value);
   if (isEditing) {
     return <DateCellEditor page={page} prop={prop} value={value} onUpdate={onUpdate}
       onStopEditing={onStopEditing} databaseId={databaseId} storeApi={storeApi} tableRef={tableRef} />;
@@ -191,7 +192,7 @@ export function renderCustomEditor(dt: string, value: PropertyValue, onChange: (
 export function renderCustomDisplay(dt: string, value: PropertyValue): React.ReactNode {
   if (dt === 'boolean') return renderCheckbox(value);
   if (dt === 'timestamp') {
-    return <div className={cn("text-sm text-ink-secondary font-mono truncate")}>{value ? new Date(value).toLocaleString() : <span className={cn("text-ink-muted")}>—</span>}</div>;
+    return <div className={cn("text-sm text-ink-secondary font-mono truncate")}>{value ? parseCalendarDate(value)?.toLocaleString() ?? '—' : <span className={cn("text-ink-muted")}>—</span>}</div>;
   }
   if (dt === 'json') {
     return <div className={cn("text-sm text-ink-body-light font-mono truncate")}>{value ? JSON.stringify(value) : <span className={cn("text-ink-muted")}>{'{}'}</span>}</div>;

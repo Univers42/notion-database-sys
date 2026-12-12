@@ -13,6 +13,8 @@
 import { format, parseISO, isValid } from 'date-fns';
 import type { SchemaProperty, PropertyValue } from '../types/database';
 import { safeString } from './safeString';
+import { isCalendarTimestamp, parseCalendarDate } from '../store/live/calendarDate';
+import { formatDateValue } from '../components/views/timeline/timelineDatePickerTypes';
 import { liveColumnStyle } from '../store/live/liveSchemaMapper';
 
 /** Input accepted by date-formatting helpers. */
@@ -98,18 +100,15 @@ export function formatShortDate(isoOrDate: DateInput): string {
   }
 }
 
-/**
- * Lenient, crash-safe date label for cell renderers. Unlike formatDate (strict
- * parseISO), this parses with `new Date` so it also accepts engine-native
- * formats like MySQL "YYYY-MM-DD HH:mm:ss" and epoch numbers. Returns null for
- * an unparseable value so the caller renders a placeholder — instead of letting
- * toLocaleDateString(opts)/date-fns `format` throw `RangeError: Invalid time
- * value` on an invalid Date, which crashes the whole database view.
- */
+// Calendar labels retain the source day even when a driver adds a UTC time.
+// Timestamp cells use formatDateValue to display the viewer's local instant.
 export function safeDateFormat(value: unknown, pattern = 'MMM d, yyyy'): string | null {
   if (value === null || value === undefined || value === '') return null;
-  const d = value instanceof Date ? value : new Date(value as string | number);
-  if (!isValid(d)) return null;
+  const dayOnly = pattern === 'MMM d, yyyy';
+  const d = dayOnly && typeof value === 'string' && isCalendarTimestamp(value)
+    ? parseCalendarDate(value.slice(0, 10))
+    : parseCalendarDate(value);
+  if (!d) return null;
   try {
     return format(d, pattern);
   } catch {
@@ -161,7 +160,9 @@ export function formatCellValue(val: PropertyValue, prop: SchemaProperty, isLive
     const opt = prop.options?.find(o => o.id === val);
     return opt?.value ?? safeString(val);
   }
-  if (prop.type === 'date') return formatDate(safeString(val));
+  if (prop.type === 'date') {
+    return formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime }) ?? '—';
+  }
   if (prop.type === 'checkbox') return val ? '✓' : '—';
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);

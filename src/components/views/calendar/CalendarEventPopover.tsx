@@ -15,6 +15,7 @@
 // to the chip rect and writing through the same seams, so calendar and table
 // always render one interval.
 
+import { parseCalendarDate, serializeCalendarEdit } from '../../../store/live/calendarDate';
 import React from 'react';
 import { addDays } from 'date-fns';
 import { TimelineDatePicker } from '../timeline/TimelineDatePicker';
@@ -25,8 +26,7 @@ import type { Page, SchemaProperty } from '../../../types/database';
 
 function parseDate(value: unknown): Date | null {
   if (typeof value !== 'string' || !value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return parseCalendarDate(value);
 }
 
 export function CalendarEventPopover({
@@ -60,14 +60,14 @@ export function CalendarEventPopover({
       onChangeDateFormat={v => persist({ dateFormat: v })}
       onToggleIncludeTime={v => persist({ dateIncludeTime: v })}
       onChangeRemind={v => persist({ dateRemind: v })}
-      onChangeStart={d => updatePageProperty(page.id, startProp.id, d.toISOString())}
+      onChangeStart={d => updatePageProperty(page.id, startProp.id, serializeCalendarEdit(d, page.properties[startProp.id], !!startProp.dateIncludeTime))}
       onChangeEnd={d => {
         const endId = startProp.endPropertyId;
         if (!endId) return;
         if (!d) { updatePageProperty(page.id, endId, null); return; }
         // The interval stays valid: an end before the start clamps to it.
         const safe = startDate && d < startDate ? startDate : d;
-        updatePageProperty(page.id, endId, safe.toISOString());
+        updatePageProperty(page.id, endId, serializeCalendarEdit(safe, page.properties[endId], !!startProp.dateIncludeTime));
       }}
       onToggleEndDate={enabled => {
         if (!enabled) {

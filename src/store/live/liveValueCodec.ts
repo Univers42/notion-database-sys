@@ -25,6 +25,7 @@
  * re-encodes column-aware (date vs datetime, numeric FKs) before sending.
  */
 
+import { isCalendarTimestamp, isTimestampColumn } from './calendarDate';
 import { mysqlSetValues, tagsOfCell } from './liveTagColumns';
 import type { SchemaProperty } from '../../component/types';
 // Type-only (erased at runtime): node:test never needs to resolve the alias.
@@ -160,6 +161,7 @@ export function decodeLiveValue(
 export function encodeDateValue(value: PropertyValue, column?: LiveColumnSchema): unknown {
   const text = toDisplayString(value);
   if (text.trim() === '') return null;
+  if (column && isTimestampColumn(column) && isCalendarTimestamp(text)) return text;
   const parsed = Date.parse(text);
   if (Number.isNaN(parsed)) return text; // not parseable — pass through verbatim
   if (column?.normalized_type === 'date') {
