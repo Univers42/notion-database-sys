@@ -49,6 +49,7 @@ export class WindowSource {
   private tailOffset: number | null = null;
   private disposed = false;
   private queued = false;
+  private countController?: AbortController;
 
   constructor(options: WindowSourceOptions) {
     this.options = options;
@@ -85,6 +86,7 @@ export class WindowSource {
   dispose(): void {
     this.disposed = true;
     this.probe?.abort();
+    this.countController?.abort();
     for (const controller of this.active.values()) controller.abort();
     this.active.clear();
   }
@@ -146,12 +148,38 @@ export class WindowSource {
     const controller = new AbortController();
     this.active.set(block, controller);
     this.errors.delete(block);
-    if (!this.askedCount) {
-      request.count = 'exact';
-      request.count_budget_ms = 2000;
-      this.askedCount = true;
-    }
     void this.receive(block, request, controller.signal);
+    if (!this.askedCount) {
+      this.askedCount = true;
+      this.askCount();
+    }
+  }
+
+  private askCount(): void {
+    const request: WindowRequest = {
+      op: 'window',
+      resource: this.options.resource,
+      order: this.options.order,
+      limit: 1,
+      count: 'exact',
+      count_budget_ms: 2000,
+    };
+    if (this.field !== undefined) request.fields = [this.field];
+    this.countController = new AbortController();
+    void this.receiveCount(request, this.countController.signal);
+  }
+
+  private async receiveCount(request: WindowRequest, signal: AbortSignal): Promise<void> {
+    try {
+      const page = await this.options.fetch(request, signal);
+      if (signal.aborted) return;
+      if (page.count?.exact) {
+        this.total = page.count;
+        this.notify();
+      }
+    } catch {
+      // Count budget misses and transient failures leave the fallback walk unchanged.
+    }
   }
 
   private async receive(block: number, request: WindowRequest, signal: AbortSignal): Promise<void> {
@@ -162,7 +190,6 @@ export class WindowSource {
         throw new Error('Window block exceeds cache capacity');
       }
       const end = block * this.size + page.rows.length;
-      if (page.count?.exact) this.total = page.count;
       if (page.rows.length) this.observe(end, page);
       if (!page.has_more && request.before === undefined && (page.rows.length || !block)) {
         this.total = { n: end, exact: true };
