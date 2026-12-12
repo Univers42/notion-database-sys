@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { WindowRange, type WindowSourceOptions } from './windowRange.ts';
 import { WindowBlockCache } from './blockCache.ts';
 import { SeekProgress, SeekScanner, SEEK_STRIDE } from './seekScanner.ts';
 import {
@@ -17,26 +18,14 @@ import {
   orderIndex,
   pauseOrder,
   requestOrder,
-  WindowRange,
+  offsetRejected,
+  pollOrder,
   type OrderIndex,
-  type SeekIndexRequest,
-  type SeekIndexResponse,
   type WindowCellValue,
   type WindowCount,
   type WindowRequest,
   type WindowResponse,
 } from './windowQuery.ts';
-
-interface WindowSourceOptions {
-  resource: string;
-  filter?: unknown;
-  order: WindowRequest['order'];
-  fetch: (request: WindowRequest, signal: AbortSignal) => Promise<WindowResponse>;
-  seek?: (request: SeekIndexRequest, signal: AbortSignal) => Promise<SeekIndexResponse>;
-  blockRows?: number;
-  cache?: WindowBlockCache;
-  onChange: () => void;
-}
 
 export class WindowSource {
   private readonly options: WindowSourceOptions;
@@ -47,6 +36,7 @@ export class WindowSource {
   private readonly errors = new Map<number, string>();
   private state?: OrderIndex;
   private pause?: AbortController;
+  private recovering = false;
   private askedCount = false;
   private probe?: AbortController;
   private disposed = false;
@@ -93,8 +83,7 @@ export class WindowSource {
     this.pause?.abort();
     this.probe?.abort();
     this.countController?.abort();
-    for (const controller of this.range.active.values()) controller.abort();
-    this.range.active.clear();
+    this.range.restart();
   }
 
   get orderState(): OrderIndex | undefined {
@@ -113,25 +102,39 @@ export class WindowSource {
   }
 
   private schedule(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.recovering) return;
     const end = this.progress.total?.exact ? Math.ceil(this.progress.total.n / this.size) : Infinity;
     this.range.schedule(this.ready, end, !!this.countController, block => {
       if (this.cache.peek(block) || this.range.active.has(block)) return true;
       const request = this.blockRequest(block);
-      if (!request) return false;
+      if (!request || !this.range.canLoad(request, SEEK_STRIDE)) return false;
       this.load(block, request);
-      return true;
+      return this.range.active.has(block);
     });
     if (!this.range.active.size && this.progress.walking && !this.probe && !this.ready && !this.pause) this.walk();
   }
 
   private answer = (answer: unknown): void => {
     const state = orderIndex(answer);
-    if (state === 'ready') {
-      const count = (answer as WindowResponse).count;
-      if (count?.exact) this.progress.total = count;
+    const page = answer as WindowResponse;
+    const changed = state === 'ready' && this.range.observeBuild(page);
+    if (changed) {
+      this.cache.clear();
+      this.errors.clear();
     }
-    if (this.state === state) return;
+    const rejected = offsetRejected(answer);
+    if (changed || rejected) {
+      this.countController?.abort();
+      this.countController = undefined;
+      this.recovering = false;
+    }
+    if (rejected) {
+      this.range.restart();
+      this.progress.walking = true;
+      if (state === 'building') this.askCount(answer);
+    }
+    if (state === 'ready' && page.count?.exact) this.progress.total = page.count;
+    if (this.state === state && !changed && !rejected) return;
     queueMicrotask(() => this.schedule());
     this.state = state;
     this.pause?.abort();
@@ -165,21 +168,20 @@ export class WindowSource {
     if (!this.askedCount && !this.ready) this.askCount();
   }
 
-  private askCount(): void {
-    const request: WindowRequest = {
-      ...this.request(1),
-      count: 'exact',
-      count_budget_ms: 2000,
-    };
+  private askCount(rejection?: unknown): void {
+    this.recovering = rejection !== undefined;
+    const request: WindowRequest = { ...this.request(1), count: 'exact', count_budget_ms: 2000 };
     if (this.progress.field !== undefined) request.fields = [this.progress.field];
     this.askedCount = true;
     this.countController = new AbortController();
-    void this.receiveCount(request, this.countController.signal);
+    void this.receiveCount(request, this.countController.signal, rejection);
   }
 
-  private async receiveCount(request: WindowRequest, signal: AbortSignal): Promise<void> {
+  private async receiveCount(request: WindowRequest, signal: AbortSignal, rejection?: unknown): Promise<void> {
     try {
-      const page = await requestOrder(s => this.options.fetch(request, s), signal, this.answer);
+      const send = (token: AbortSignal) => this.options.fetch(request, token);
+      const page = rejection ? await pollOrder(send, signal, this.answer, rejection)
+        : await requestOrder(send, signal, this.answer);
       if (signal.aborted) return;
       if (page.count?.exact) {
         this.progress.total = page.count;
@@ -189,8 +191,9 @@ export class WindowSource {
       if (signal.aborted) return;
       if (orderIndex(error) === 'building') this.progress.walking = false;
     }
+    this.recovering = false;
     this.countController = undefined;
-    if (this.state) this.schedule();
+    if (this.state || rejection) this.schedule();
   }
 
   private async receive(block: number, request: WindowRequest, signal: AbortSignal): Promise<void> {

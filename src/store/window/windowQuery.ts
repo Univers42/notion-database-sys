@@ -19,6 +19,8 @@ export type WindowOrderKey = readonly [column: string, direction: WindowOrderDir
 
 export type WindowCountMode = 'none' | 'estimate' | 'exact';
 
+export { WindowRange } from './windowRange.ts';
+
 export interface WindowRequest {
   op: 'window';
   resource: string;
@@ -65,6 +67,7 @@ export function orderIndex(answer: unknown): OrderIndex | undefined {
 }
 
 export interface WindowResponse {
+  order_index_build?: string;
   order_index?: OrderIndex;
   cols: readonly WindowColumn[];
   rows: readonly (readonly WindowCellValue[])[];
@@ -179,6 +182,13 @@ export interface WindowFailure {
   code?: unknown;
 }
 
+export function offsetRejected(error: unknown): boolean {
+  const state = orderIndex(error);
+  const failure = error as WindowFailure;
+  return !!state && state !== 'ready' && failure.status === 422 &&
+    typeof failure.message === 'string' && failure.message.includes('window_offset');
+}
+
 function preparing(error: unknown): boolean {
   if (orderIndex(error) !== 'building') return false;
   const failure = error as WindowFailure;
@@ -209,7 +219,7 @@ export async function requestOrder<T>(send: Send<T>, signal: AbortSignal, observ
   }
 }
 
-async function pollOrder<T>(send: Send<T>, signal: AbortSignal, observe: Observe, initial: unknown): Promise<T> {
+export async function pollOrder<T>(send: Send<T>, signal: AbortSignal, observe: Observe, initial: unknown): Promise<T> {
   const deadline = new AbortController();
   const retry = AbortSignal.any([signal, deadline.signal]);
   polls.add(retry);
@@ -224,6 +234,7 @@ async function pollOrder<T>(send: Send<T>, signal: AbortSignal, observe: Observe
         const answer = await send(retry);
         if (retry.aborted) break;
         observe(answer);
+        if (offsetRejected(initial) && orderIndex(answer) === 'building') continue;
         return answer;
       } catch (error) {
         if (retry.aborted) break;
@@ -237,50 +248,3 @@ async function pollOrder<T>(send: Send<T>, signal: AbortSignal, observe: Observe
     clearTimeout(timer);
   }
 }
-
-export class WindowRange {
-  readonly active = new Map<number, AbortController>();
-  private first = 0;
-  private last = -1;
-  private next = 0;
-  private forward = true;
-  private ahead = 0;
-
-  set(first: number, last: number, ready: boolean, forward = first === this.first ? this.forward : first > this.first): void {
-    this.first = first;
-    this.last = last;
-    this.forward = forward;
-    this.next = first;
-    this.resetAhead(ready);
-  }
-
-  resetAhead(ready: boolean): void {
-    this.ahead = 0;
-    for (const [block, controller] of this.active) {
-      if (block >= this.first && block <= this.last) continue;
-      const distance = this.forward ? block - this.last : this.first - block;
-      if (ready && distance > 0 && distance <= READ_AHEAD) continue;
-      this.active.delete(block);
-      controller.abort();
-    }
-  }
-
-  schedule(ready: boolean, end: number, counting: boolean, load: (block: number) => boolean): void {
-    // Caveat: four cached reads can briefly compete for heavy slots if the router drops the order.
-    const slots = ready ? 4 - Number(counting) : 2;
-    while (this.next <= this.last && this.active.size < slots) {
-      if (this.next >= end || !load(this.next)) return;
-      this.next += 1;
-    }
-    if (!ready || this.last < 0) return;
-    while (this.ahead < READ_AHEAD && this.active.size < slots) {
-      this.ahead += 1;
-      const block = this.forward ? this.last + this.ahead : this.first - this.ahead;
-      if (block < 0 || block >= end) break;
-      load(block);
-    }
-  }
-}
-
-// Caveat: three extra blocks cover several wheel frames but waste reads on a sudden reversal.
-const READ_AHEAD = 3;
