@@ -31,6 +31,9 @@ const textTypes = new Set(['title', 'text', 'url', 'email', 'phone']);
 // Caveat: search looks at the stored value of every column but these, so a row
 // that only matches through a checkbox label, raw JSON/bytes or a related row's
 // title is missed, where the in-memory search over 2,000 rows could find it.
+// A number column is compared whole (12 finds 12, not 3120) and only when the
+// query is a number: matching digits inside every number doubled the scan of a
+// 13.5M-row table (10.3 s against 5.6 s, sqlite3 on geonames) past the page timeout.
 const unsearched = new Set(['checkbox', 'id', 'relation']);
 const numeric = new Map([
   ['equals', '$eq'], ['not_equals', '$ne'], ['greater_than', '$gt'],
@@ -121,8 +124,10 @@ function searchClause({ properties, search }: Inputs, reasons: string[]) {
     return;
   }
   const pattern = `%${escapeLikePattern(search)}%`;
+  const asNumber = search.trim() ? Number(search) : Number.NaN;
   const terms = columns.filter(({ type }) => !unsearched.has(type))
-    .map(({ id }): Clause => ({ [id]: { $ilike: pattern } }));
+    .filter(({ type }) => type !== 'number' || Number.isFinite(asNumber))
+    .map(({ id, type }): Clause => ({ [id]: type === 'number' ? { $eq: asNumber } : { $ilike: pattern } }));
   if (terms.length) return { $or: terms };
   reasons.push('Search has no text, number or date column to look in');
 }
