@@ -28,6 +28,7 @@ import { SelectEditor, MultiSelectEditor } from '../SelectEditors';
 import { StatusCellEditor } from '../../../cellEditors/index';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
+import { liveNullOrBlank } from './TextCellRenderers';
 
 /** A value the options don't know (a live row past the sampled options, merged
  *  without a property update) still draws as a tag — "Empty" would claim the
@@ -45,6 +46,8 @@ export function renderSelect(p: CellRendererProps): React.ReactNode {
         onClose={() => { onStopEditing(); tableRef.current?.focus(); }} />
     );
   }
+  const liveCell = liveNullOrBlank(value, databaseId);
+  if (liveCell !== undefined) return liveCell;
   if (selOpt) {
     return <div className={cn("flex items-center gap-1.5")}><span className={cn(`inline-block px-2 py-0.5 rounded text-xs font-medium ${selOpt.color}`)}>{selOpt.value}</span></div>;
   }

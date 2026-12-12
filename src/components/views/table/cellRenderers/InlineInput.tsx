@@ -36,6 +36,14 @@ function focusAtEnd(el: HTMLInputElement | HTMLTextAreaElement | null) {
   if (SELECTABLE_TYPES.has(el.type)) el.setSelectionRange(el.value.length, el.value.length);
 }
 
+/** The value a blur/Enter commit sends, or undefined when the editor closed
+ *  unchanged. Opening and closing without typing must never write: a NULL cell
+ *  seeds the input as '' and committing it would erase the engine's NULL. */
+export function inlineCommitValue(local: string, type: string, value: PropertyValue): PropertyValue | undefined {
+  if (local === safeString(value)) return undefined;
+  return type === 'number' ? (local ? Number(local) : null) : local;
+}
+
 // `block`: an inline-block editor sits on the text baseline and adds a
 // descender gap, growing the row 35→39 px; every row below then shifts and the
 // whole grid repaints on each edit open/commit (1294 paints, ~20 ms measured).
@@ -55,12 +63,10 @@ export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, 
   const commit = useCallback(() => {
     if (committed.current) return;
     committed.current = true;
-    let out: PropertyValue;
-    if (type === 'number') out = local ? Number(local) : null;
-    else out = local;
-    onChange(out);
+    const out = inlineCommitValue(local, type, value);
+    if (out !== undefined) onChange(out);
     onStop();
-  }, [local, type, onChange, onStop]);
+  }, [local, type, value, onChange, onStop]);
 
   if (multiline) {
     return (

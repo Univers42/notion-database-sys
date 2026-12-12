@@ -126,6 +126,9 @@ export function decodeLiveValue(
     if (property.type === 'relation' || property.type === 'multi_select') return [];
     return null;
   }
+  // '' is engine data, not absence: number/checkbox used to erase it (→ null /
+  // false), so an empty cell was indistinguishable from NULL / an unchecked box.
+  if (raw === '' && (property.type === 'number' || property.type === 'checkbox')) return '';
   switch (property.type) {
     case 'title':
       return toDisplayString(raw);

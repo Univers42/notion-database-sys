@@ -28,15 +28,21 @@ import type { SchemaProperty, Page, PropertyValue } from '../../../../types/data
 import { CheckCircle2, MapPin } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
+import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
 import { PersonCellEditor } from '../../../cellEditors/PersonCellEditor';
 import { PlaceCellEditor } from '../../../cellEditors/PlaceCellEditor';
 
-/** Renders a checkbox toggle cell. */
-export function renderCheckbox(value: PropertyValue): React.ReactNode {
+/** Renders a checkbox toggle cell. On live tables NULL is a third state: the
+ *  box draws a dash (aria-checked="mixed") instead of claiming false; the
+ *  grid's click/Space toggle (`!value`, useTableViewState) turns it true. */
+export function renderCheckbox(value: PropertyValue, live = false): React.ReactNode {
+  const mixed = live && value === null;
   return (
     <div className={cn("flex items-center justify-center")}>
-      <div className={cn(`w-4 h-4 rounded border-2 flex items-center justify-center cursor-pointer ${value ? 'bg-accent border-accent-border' : 'border-line-medium hover:border-hover-border-strong'}`)}>
+      <div role={live ? 'checkbox' : undefined} aria-checked={live ? (mixed ? 'mixed' : value ? 'true' : 'false') : undefined}
+        className={cn(`w-4 h-4 rounded border-2 flex items-center justify-center cursor-pointer ${value ? 'bg-accent border-accent-border' : 'border-line-medium hover:border-hover-border-strong'}`)}>
         {value && <CheckCircle2 className={cn("w-3 h-3 text-ink-inverse")} />}
+        {mixed && <span className={cn("text-ink-muted text-sm")}>—</span>}
       </div>
     </div>
   );

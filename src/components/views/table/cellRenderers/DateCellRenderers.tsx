@@ -21,6 +21,7 @@ import {
 import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
+import { liveNullOrBlank } from './TextCellRenderers';
 
 /**
  * Portal-based date picker cell editor anchored to the table cell. A date
@@ -137,11 +138,13 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime };
   const label = formatDateValue(value, fmtOpts);
   const endLabel = prop.endPropertyId ? formatDateValue(page.properties[prop.endPropertyId], fmtOpts) : null;
+  const liveCell = liveNullOrBlank(value, databaseId);
   return (
     <div className={cn("text-sm text-ink-body truncate whitespace-nowrap")}>
-      {label
-        ? `${label}${endLabel ? ` → ${endLabel}` : ''}`
-        : <span className={cn("text-ink-muted")}>{value ? safeString(value) : 'Empty'}</span>}
+      {liveCell !== undefined ? liveCell
+        : label
+          ? `${label}${endLabel ? ` → ${endLabel}` : ''}`
+          : <span className={cn("text-ink-muted")}>{value ? safeString(value) : 'Empty'}</span>}
     </div>
   );
 }

@@ -39,6 +39,7 @@ import {
 import { AutofillSelectCell } from './cellRenderers/AutofillCellRenderer';
 import { cn } from '../../../utils/cn';
 import { safeString } from '../../../utils/safeString';
+import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 
 /** Props passed to every cell renderer function. */
 export interface CellRendererProps {
@@ -70,7 +71,7 @@ export function renderCellContent(props: CellRendererProps): React.ReactNode {
     case 'status':          return renderStatus(props);
     case 'multi_select':    return renderMultiSelect(props);
     case 'date':            return renderDate(props);
-    case 'checkbox':        return renderCheckbox(value);
+    case 'checkbox':        return renderCheckbox(value, isLiveDatabaseId(props.databaseId));
     case 'person':
     case 'user':            return renderPerson(props);
     case 'email':
