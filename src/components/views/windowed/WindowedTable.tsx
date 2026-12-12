@@ -19,6 +19,7 @@ import { useWindowedScroll } from './useWindowedScroll';
 import { COLUMN, NUMBER_WIDTH, ROW } from './windowedLayout';
 import { visibleColumns, WindowedHeader } from './WindowedHeader';
 import { WindowedRows } from './WindowedRows';
+import { useOutsideChanges } from './useOutsideChanges';
 import { WindowedStatusBar } from './WindowedStatusBar';
 
 // A first-block failure still needs space for a readable retry control.
@@ -88,6 +89,7 @@ function Grid({ id, data }: { id: string; data: GridData }) {
   const { ref, view, layout, spacer, retry } = scroll;
   const reachable = data.source.reachableRows();
   const actions = useRowActions(data, scroll);
+  useOutsideChanges(data, Math.ceil(scroll.view.position) + scroll.layout.visible);
   const { count, columns = pending } = data;
   const { left, width, height } = view;
   const visible = useMemo(() => visibleColumns(columns, left, width), [columns, left, width]);

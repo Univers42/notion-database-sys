@@ -89,6 +89,7 @@ export class WindowEdits {
   private message?: string;
   private writingRow = false;
   private added = false;
+  private lastWrite = 0;
 
   constructor(table: LiveTableSchema, send: Send, onChange: () => void) {
     this.table = table;
@@ -122,6 +123,8 @@ export class WindowEdits {
 
   get rowAdded() { return this.added; }
   get busy() { return this.writingRow; }
+  /** When this window last finished a write of its own (0: never). */
+  get wroteAt() { return this.lastWrite; }
 
   clearStatus() {
     this.added = false;
@@ -161,6 +164,7 @@ export class WindowEdits {
       return false;
     } finally {
       this.writingRow = false;
+      this.lastWrite = Date.now();
       this.onChange();
     }
   }
@@ -203,6 +207,7 @@ export class WindowEdits {
       this.message = error instanceof Error ? error.message : String(error);
     } finally {
       this.pending.delete(cell);
+      this.lastWrite = Date.now();
       this.onChange();
     }
   }
