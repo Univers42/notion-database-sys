@@ -57,7 +57,8 @@ export function SubItemRows(props: Readonly<SubItemRowsProps>) {
   const sub = useSubItems();
   const pages = useDatabaseStore((s) => s.pages);
   if (!sub) return null;
-  if (!canCreateSubItem(recordId, sub.isRowLocked)) return null;
+  // A locked row (an attached database) still lists what is under it; it only takes no new one.
+  const canCreate = canCreateSubItem(recordId, sub.isRowLocked);
 
   const { rows, loading } = sub.rowsFor(recordId);
   // The indent/connector anchors on the title column when it's visible, else the
@@ -110,14 +111,14 @@ export function SubItemRows(props: Readonly<SubItemRowsProps>) {
           </tr>
         );
       })}
-      <tr role="row" className={cn("cursor-pointer hover:bg-hover-surface-accent3")} onClick={() => sub.create(recordId)}>
+      {canCreate && <tr role="row" className={cn("cursor-pointer hover:bg-hover-surface-accent3")} onClick={() => sub.create(recordId)}>
         {hasGutter && <td role="gridcell" className={cn("w-10 border-r border-b border-line")} />}
         <td role="gridcell" colSpan={spanRest} className={cn("border-b border-line py-1.5")}>
           <div className={cn("flex items-center gap-1.5 pl-9 text-sm text-ink-muted hover:text-hover-text")}>
             <Plus className={cn("h-3.5 w-3.5")} /> New sub-item
           </div>
         </td>
-      </tr>
+      </tr>}
     </>
   );
 }
