@@ -97,7 +97,6 @@ export function SubItemsProvider({
       isRowLocked: controller.isRowLocked,
       isExpanded: (id) => expanded.has(id),
       toggle: (id) => setExpanded((prev) => {
-        if (isRowLocked(id, controller.isRowLocked)) return prev;
         const next = new Set(prev);
         if (next.has(id)) next.delete(id);
         else { next.add(id); void ensureLoaded(id); }
