@@ -10,7 +10,8 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import type { SeekIndex } from './seekIndex.ts';
+import { orderIndex, type WindowRequest, type WindowResponse } from './windowQuery.ts';
+import { SeekIndex } from './seekIndex.ts';
 import type {
   OpaqueCursor,
   SeekIndexRequest,
@@ -94,7 +95,7 @@ export class SeekScanner {
     }
 
     if (count === 0) {
-      this.noProgress += 1;
+      if (orderIndex(response) !== 'building') this.noProgress += 1;
       if (this.noProgress >= MAX_NO_PROGRESS) this.disabled = true;
       return { frontier, done: false, changed: false };
     }
@@ -120,9 +121,70 @@ export class SeekScanner {
       const response = await seek(this.request(after), signal);
       if (signal.aborted) return null;
       return this.apply(base, response, anchors, currentFrontier, currentTotal);
-    } catch {
-      if (!signal.aborted) this.disabled = true;
+    } catch (error) {
+      if (!signal.aborted && orderIndex(error) !== 'building') this.disabled = true;
       return null;
     }
+  }
+}
+
+export class SeekProgress {
+  readonly anchors = new SeekIndex();
+  frontier = 0;
+  field?: string;
+  total: WindowCount | null = null;
+  walking = false;
+  private tailOffset: number | null = null;
+  private readonly notify: () => void;
+
+  constructor(notify: () => void) {
+    this.notify = notify;
+  }
+
+  complete(): boolean {
+    return !!this.total?.exact && this.frontier + SEEK_STRIDE >= this.total.n;
+  }
+
+  apply(result: SeekScanResult): void {
+    this.frontier = result.frontier;
+    if (result.total) this.total = result.total;
+    if (result.done) this.walking = false;
+    if (result.changed) this.notify();
+  }
+
+  probe(base: number, request: WindowRequest): WindowRequest {
+    request.limit = this.tailOffset === null ? 1 : 512;
+    request.offset = this.tailOffset ?? SEEK_STRIDE - 1;
+    const anchor = this.anchors.lookup(base);
+    if (anchor) request.after = anchor.cursor;
+    if (this.field !== undefined) request.fields = [this.field];
+    return request;
+  }
+
+  observe(end: number, page: WindowResponse): void {
+    this.field ??= page.cols[0]?.name;
+    if (!this.total?.exact) this.total = { n: Math.max(end, this.total?.n ?? 0), exact: false };
+    if (end % SEEK_STRIDE === 0 && page.last_key != null) {
+      // Index by the first row reachable after the cursor, so distance is the wire offset.
+      this.anchors.set(end, page.last_key);
+      this.frontier = Math.max(this.frontier, end);
+    }
+  }
+
+  recordProbe(base: number, page: WindowResponse): void {
+    // An empty skip only bounds the remaining length. Measure the tail in at most two pages.
+    if (!page.rows.length && this.tailOffset === null && !this.total?.exact) {
+      this.tailOffset = 0;
+      return;
+    }
+    const end = base + (this.tailOffset ?? SEEK_STRIDE - 1) + page.rows.length;
+    if (page.rows.length) this.observe(end, page);
+    if (!page.has_more || !page.rows.length) {
+      if (!this.total?.exact) this.total = { n: end, exact: true };
+      this.walking = false;
+    } else if (this.tailOffset !== null) {
+      this.tailOffset += page.rows.length;
+    }
+    this.notify();
   }
 }

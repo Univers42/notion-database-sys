@@ -11,10 +11,14 @@
 /* ************************************************************************** */
 
 import { WindowBlockCache } from './blockCache.ts';
-import { SeekIndex } from './seekIndex.ts';
-import { SeekScanner } from './seekScanner.ts';
+import { SeekProgress, SeekScanner, SEEK_STRIDE } from './seekScanner.ts';
 import {
   decodeWindowResponse,
+  orderIndex,
+  pauseOrder,
+  requestOrder,
+  WindowRange,
+  type OrderIndex,
   type SeekIndexRequest,
   type SeekIndexResponse,
   type WindowCellValue,
@@ -22,8 +26,6 @@ import {
   type WindowRequest,
   type WindowResponse,
 } from './windowQuery.ts';
-
-const STRIDE = 1024;
 
 interface WindowSourceOptions {
   resource: string;
@@ -40,18 +42,13 @@ export class WindowSource {
   private readonly options: WindowSourceOptions;
   private readonly cache: WindowBlockCache;
   private readonly size: number;
-  private readonly anchors = new SeekIndex();
-  private readonly active = new Map<number, AbortController>();
+  private readonly progress = new SeekProgress(() => this.notify());
+  private readonly range = new WindowRange();
   private readonly errors = new Map<number, string>();
-  private next = 0;
-  private last = -1;
-  private total: WindowCount | null = null;
+  private state?: OrderIndex;
+  private pause?: AbortController;
   private askedCount = false;
-  private frontier = 0;
-  private field?: string;
-  private walking = false;
   private probe?: AbortController;
-  private tailOffset: number | null = null;
   private disposed = false;
   private queued = false;
   private countController?: AbortController;
@@ -64,7 +61,7 @@ export class WindowSource {
     if (!Number.isInteger(this.size) || this.size < 1 || this.size > 512) {
       throw new RangeError('blockRows must be an integer from 1 to 512');
     }
-    this.field = options.order[0]?.[0];
+    this.progress.field = options.order[0]?.[0];
     if (options.seek) this.scanner = new SeekScanner(options);
   }
 
@@ -77,56 +74,76 @@ export class WindowSource {
   }
 
   count(): WindowCount | null {
-    return this.total;
+    return this.progress.total;
   }
 
   reachableRows(): number {
-    const end = this.frontier + STRIDE;
-    return this.total?.exact ? Math.min(end, this.total.n) : end;
+    if (this.ready && this.progress.total?.exact) return this.progress.total.n;
+    const end = this.progress.frontier + SEEK_STRIDE;
+    return this.progress.total?.exact ? Math.min(end, this.progress.total.n) : end;
   }
 
   start(): void {
-    this.walking = true;
+    this.progress.walking = true;
     this.schedule();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.pause?.abort();
     this.probe?.abort();
     this.countController?.abort();
-    for (const controller of this.active.values()) controller.abort();
-    this.active.clear();
+    for (const controller of this.range.active.values()) controller.abort();
+    this.range.active.clear();
   }
 
-  ensureRange(firstRow: number, lastRow: number): void {
+  get orderState(): OrderIndex | undefined {
+    return this.state;
+  }
+
+  private get ready(): boolean {
+    return this.state === 'ready';
+  }
+
+  ensureRange(firstRow: number, lastRow: number, forward?: boolean): void {
     if (this.disposed) return;
-    this.next = Math.max(0, Math.floor(firstRow / this.size));
-    this.last = Math.floor(lastRow / this.size);
-    for (const [block, controller] of this.active) {
-      if (block < this.next || block > this.last) {
-        this.active.delete(block);
-        controller.abort();
-      }
-    }
+    const first = Math.max(0, Math.floor(firstRow / this.size));
+    this.range.set(first, Math.floor(lastRow / this.size), this.ready, forward);
     this.schedule();
   }
 
   private schedule(): void {
     if (this.disposed) return;
-    while (this.next <= this.last && this.active.size < 2) {
-      const block = this.next;
-      if (this.total?.exact && block * this.size >= this.total.n) break;
-      if (this.cache.peek(block) || this.active.has(block)) {
-        this.next += 1;
-        continue;
-      }
+    const end = this.progress.total?.exact ? Math.ceil(this.progress.total.n / this.size) : Infinity;
+    this.range.schedule(this.ready, end, !!this.countController, block => {
+      if (this.cache.peek(block) || this.range.active.has(block)) return true;
       const request = this.blockRequest(block);
-      if (!request) break;
-      this.next += 1;
+      if (!request) return false;
       this.load(block, request);
-    }
-    if (!this.active.size && this.walking && !this.probe) this.walk();
+      return true;
+    });
+    if (!this.range.active.size && this.progress.walking && !this.probe && !this.ready && !this.pause) this.walk();
   }
+
+  private answer = (answer: unknown): void => {
+    const state = orderIndex(answer);
+    if (state === 'ready') {
+      const count = (answer as WindowResponse).count;
+      if (count?.exact) this.progress.total = count;
+    }
+    if (this.state === state) return;
+    queueMicrotask(() => this.schedule());
+    this.state = state;
+    this.pause?.abort();
+    this.pause = undefined;
+    if (this.ready) {
+      this.probe?.abort();
+      if (!this.progress.total?.exact && !this.countController) this.askCount();
+      this.probe = undefined;
+    }
+    this.range.resetAhead(this.ready);
+    this.notify();
+  };
 
   private request(limit: number): WindowRequest {
     const { resource, order, filter } = this.options;
@@ -135,31 +152,17 @@ export class WindowSource {
 
   private blockRequest(block: number): WindowRequest | undefined {
     const request = this.request(this.size);
+    if (this.ready) return { ...request, offset: block * this.size };
     if (!block) return request;
-    const previous = this.cache.peek(block - 1);
-    if (previous?.lastKey != null && previous.rowCount === this.size) {
-      return { ...request, after: previous.lastKey };
-    }
-    const before = this.cache.peek(block + 1)?.firstKey;
-    if (before != null) return { ...request, before };
-    const row = block * this.size;
-    const anchor = this.anchors.lookup(row);
-    const offset = anchor?.distance ?? row;
-    if (offset >= STRIDE) return undefined;
-    if (anchor) request.after = anchor.cursor;
-    if (offset) request.offset = offset;
-    return request;
+    return this.progress.anchors.page(block, request, this.cache, SEEK_STRIDE);
   }
 
   private load(block: number, request: WindowRequest): void {
     const controller = new AbortController();
-    this.active.set(block, controller);
+    this.range.active.set(block, controller);
     this.errors.delete(block);
     void this.receive(block, request, controller.signal);
-    if (!this.askedCount) {
-      this.askedCount = true;
-      this.askCount();
-    }
+    if (!this.askedCount && !this.ready) this.askCount();
   }
 
   private askCount(): void {
@@ -168,74 +171,86 @@ export class WindowSource {
       count: 'exact',
       count_budget_ms: 2000,
     };
-    if (this.field !== undefined) request.fields = [this.field];
+    if (this.progress.field !== undefined) request.fields = [this.progress.field];
+    this.askedCount = true;
     this.countController = new AbortController();
     void this.receiveCount(request, this.countController.signal);
   }
 
   private async receiveCount(request: WindowRequest, signal: AbortSignal): Promise<void> {
     try {
-      const page = await this.options.fetch(request, signal);
+      const page = await requestOrder(s => this.options.fetch(request, s), signal, this.answer);
       if (signal.aborted) return;
       if (page.count?.exact) {
-        this.total = page.count;
+        this.progress.total = page.count;
         this.notify();
       }
-    } catch {
-      // Count budget misses and transient failures leave the fallback walk unchanged.
+    } catch (error) {
+      if (signal.aborted) return;
+      if (orderIndex(error) === 'building') this.progress.walking = false;
     }
+    this.countController = undefined;
+    if (this.state) this.schedule();
   }
 
   private async receive(block: number, request: WindowRequest, signal: AbortSignal): Promise<void> {
     try {
-      const page = await this.options.fetch(request, signal);
+      const page = await requestOrder(s => this.options.fetch(request, s), signal, this.answer);
       if (signal.aborted) return;
       if (!this.cache.put(block, decodeWindowResponse(page))) {
         throw new Error('Window block exceeds cache capacity');
       }
       const end = block * this.size + page.rows.length;
-      if (page.rows.length) this.observe(end, page);
+      // A deep absolute page after eviction cannot bridge the missing intermediate anchors.
+      const absolute = (request.offset ?? 0) >= SEEK_STRIDE;
+      if (page.rows.length && !absolute && orderIndex(page) !== 'ready') this.progress.observe(end, page);
       if (!page.has_more && request.before === undefined && (page.rows.length || !block)) {
-        this.total = { n: end, exact: true };
+        this.progress.total = { n: end, exact: true };
       }
     } catch (error) {
       if (signal.aborted) return;
+      if (orderIndex(error) === 'building') {
+        this.progress.walking = false;
+        this.answer(undefined);
+      }
       this.errors.set(block, error instanceof Error ? error.message : String(error));
       // A synchronous throw must unwind the scheduler before the next block starts.
       await Promise.resolve();
       if (signal.aborted) return;
     }
-    this.active.delete(block);
+    this.range.active.delete(block);
     this.notify();
     this.schedule();
-  }
-
-  private observe(end: number, page: WindowResponse): void {
-    this.field ??= page.cols[0]?.name;
-    if (!this.total?.exact) this.total = { n: Math.max(end, this.total?.n ?? 0), exact: false };
-    if (end % STRIDE === 0 && page.last_key != null) {
-      // Index by the first row reachable after the cursor, so distance is the wire offset.
-      this.anchors.set(end, page.last_key);
-      this.frontier = Math.max(this.frontier, end);
-    }
   }
 
   // Caveat: one request per 1,024 rows (~12,700 for 13 M) leaves distant rows
   // unreachable for the first seconds. When seek_index is supported, SeekScanner replaces this walk.
   private walk(): void {
-    const base = this.frontier;
-    if (this.total?.exact && base + STRIDE >= this.total.n) return;
+    if (this.state === 'building') {
+      const pause = new AbortController();
+      this.pause = pause;
+      void pauseOrder(pause.signal).then(() => {
+        if (pause.signal.aborted) return;
+        this.pause = undefined;
+        if (this.range.active.size) return;
+        if (this.scanner?.enabled && !this.progress.complete()) this.scanOrWalk();
+        else if (!this.countController) this.askCount();
+      });
+      return;
+    }
+    this.scanOrWalk();
+  }
+
+  private scanOrWalk(): void {
+    const base = this.progress.frontier;
+    if (this.progress.complete()) return;
     const { seek } = this.options;
     if (seek && this.scanner?.enabled) {
       this.probe = new AbortController();
       void this.advanceSeek(base, seek, this.scanner, this.probe.signal);
       return;
     }
-    const request = this.request(this.tailOffset === null ? 1 : 512);
-    request.offset = this.tailOffset ?? STRIDE - 1;
-    const anchor = this.anchors.lookup(base);
-    if (anchor) request.after = anchor.cursor;
-    if (this.field !== undefined) request.fields = [this.field];
+    const request = this.progress.probe(base, this.request(1));
     this.probe = new AbortController();
     void this.advance(base, request, this.probe.signal);
   }
@@ -246,46 +261,28 @@ export class WindowSource {
     scanner: SeekScanner,
     signal: AbortSignal,
   ): Promise<void> {
-    const result = await scanner.scan(base, seek, this.anchors, this.frontier, this.total, signal);
+    const { anchors, frontier, total } = this.progress;
+    const result = await scanner.scan(base, (req, token) =>
+      requestOrder(s => seek(req, s), token, this.answer), anchors, frontier, total, signal);
     if (signal.aborted) return;
-    if (result) {
-      this.frontier = result.frontier;
-      if (result.total) this.total = result.total;
-      if (result.done) this.walking = false;
-      if (result.changed) this.notify();
-    }
+    if (result) this.progress.apply(result);
+    else if (this.state === 'building') this.progress.walking = false;
     this.probe = undefined;
     this.schedule();
   }
 
   private async advance(base: number, request: WindowRequest, signal: AbortSignal): Promise<void> {
     try {
-      const page = await this.options.fetch(request, signal);
+      const page = await requestOrder(s => this.options.fetch(request, s), signal, this.answer);
       if (signal.aborted) return;
-      if (base === this.frontier) this.recordProbe(base, page);
+      if (base === this.progress.frontier) this.progress.recordProbe(base, page);
     } catch {
+      if (signal.aborted) return;
       // A later start can resume from the last successful anchor without a retry loop.
-      this.walking = false;
+      this.progress.walking = false;
     }
     this.probe = undefined;
     this.schedule();
-  }
-
-  private recordProbe(base: number, page: WindowResponse): void {
-    // An empty skip only bounds the remaining length. Measure the tail in at most two pages.
-    if (!page.rows.length && this.tailOffset === null && !this.total?.exact) {
-      this.tailOffset = 0;
-      return;
-    }
-    const end = base + (this.tailOffset ?? STRIDE - 1) + page.rows.length;
-    if (page.rows.length) this.observe(end, page);
-    if (!page.has_more || !page.rows.length) {
-      if (!this.total?.exact) this.total = { n: end, exact: true };
-      this.walking = false;
-    } else if (this.tailOffset !== null) {
-      this.tailOffset += page.rows.length;
-    }
-    this.notify();
   }
 
   private notify(): void {

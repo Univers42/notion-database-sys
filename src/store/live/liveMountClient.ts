@@ -25,6 +25,7 @@
 import { AdapterError } from '../../component/types';
 import type { LiveListParams, LiveRowsResponse, LiveSchemaResponse } from './liveTypes';
 import { shareInFlight } from './liveReadPlanning';
+import { orderIndex, type WindowFailure } from '../window/windowQuery';
 import { parseLiveJson } from './liveJson';
 
 // `?? {}` keeps the module import-safe outside Vite (e.g. node:test).
@@ -81,13 +82,20 @@ export async function requestLive<T>(path: string, init: RequestInit): Promise<T
     }
   }
   if (!response.ok) {
-    const body = (payload ?? {}) as { message?: unknown; error?: unknown };
+    const body = (payload ?? {}) as { message?: unknown; error?: unknown; code?: unknown };
     const message = typeof body.message === 'string'
       ? body.message
       : typeof body.error === 'string'
         ? body.error
         : `Live BaaS request failed: HTTP ${response.status}`;
-    throw new AdapterError(message, response.status, path);
+    const state = orderIndex(body);
+    const error = new AdapterError(message, response.status, path);
+    if (state) {
+      const details: WindowFailure = { order_index: state, error: body.error };
+      if (typeof body.code === 'string') details.code = body.code;
+      Object.assign(error, details);
+    }
+    throw error;
   }
   return payload as T;
 }

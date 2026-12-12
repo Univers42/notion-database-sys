@@ -10,7 +10,8 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import type { OpaqueCursor } from './windowQuery.ts';
+import type { WindowBlockCache } from './blockCache.ts';
+import type { OpaqueCursor, WindowRequest } from './windowQuery.ts';
 
 export interface SeekAnchor {
   readonly row: number;
@@ -72,6 +73,22 @@ export class SeekIndex {
       cursor: this.cursors[anchorIdx],
       distance: targetRow - anchorRow,
     };
+  }
+
+  page(block: number, request: WindowRequest, cache: WindowBlockCache, stride: number): WindowRequest | undefined {
+    const previous = cache.peek(block - 1);
+    if (previous?.lastKey != null && previous.rowCount === request.limit) {
+      return { ...request, after: previous.lastKey };
+    }
+    const before = cache.peek(block + 1)?.firstKey;
+    if (before != null) return { ...request, before };
+    const row = block * request.limit;
+    const anchor = this.lookup(row);
+    const offset = anchor?.distance ?? row;
+    if (offset >= stride) return undefined;
+    if (anchor) request.after = anchor.cursor;
+    if (offset) request.offset = offset;
+    return request;
   }
 
   /** Drops all anchors (used when sort, filter, or table version changes). */

@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { isOrderPoll, orderIndex } from '../window/windowQuery.ts';
 import type {
   SeekIndexRequest,
   SeekIndexResponse,
@@ -59,8 +60,10 @@ export async function retryWhileBusy<T>(
     try {
       return await send();
     } catch (error) {
+      if (isOrderPoll(signal) || orderIndex(error) === 'building' || orderIndex(error) === 'refused') throw error;
       if ((error as { status?: number }).status !== 429 || signal.aborted) throw error;
       await wait(ms, signal);
+      if (signal.aborted) throw error;
     }
   }
   return send();

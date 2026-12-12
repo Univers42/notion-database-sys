@@ -92,7 +92,7 @@ function Grid({ id, data }: { id: string; data: GridData }) {
   const visible = useMemo(() => visibleColumns(columns, left, width), [columns, left, width]);
   return (
     <div className="flex min-h-0 min-w-0 h-full flex-1 [.database-view-compact_&]:h-[60vh] flex-col bg-surface-primary text-ink-body">
-      <WindowedStatusBar reason={data.readOnlyReason} error={data.edits?.error()}
+      <WindowedStatusBar orderState={data.source.orderState} reason={data.readOnlyReason} error={data.edits?.error()}
         id={id} filtered={data.filtered} count={count} reachable={reachable}>
         <RowActions data={data} actions={actions} />
       </WindowedStatusBar>

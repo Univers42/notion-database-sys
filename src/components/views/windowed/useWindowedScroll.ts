@@ -99,8 +99,10 @@ export function useWindowedScroll(data: GridData) {
   const position = bounds.clamp(view.position);
   const layout = rowLayout(position, view.height);
   const start = Math.floor(position);
-  const first = Math.max(0, start - (view.forward ? 0 : layout.visible));
-  const last = Math.min(reachable - 1, start + layout.visible * (view.forward ? 2 : 1));
+  const ready = source.orderState === 'ready';
+  const forward = ready ? view.forward : undefined;
+  const first = Math.max(0, start - (ready || view.forward ? 0 : layout.visible));
+  const last = Math.min(reachable - 1, start + layout.visible * (!ready && view.forward ? 2 : 1));
 
   useLayoutEffect(() => {
     if (!ref.current) return;
@@ -110,12 +112,12 @@ export function useWindowedScroll(data: GridData) {
   }, []);
   useLayoutEffect(() => { control.current?.sync(bounds); }, [bounds]);
   useLayoutEffect(() => {
-    if (last >= first && view.height) source.ensureRange(first, last);
-  }, [source, first, last, view.height]);
+    if (last >= first && view.height) source.ensureRange(first, last, forward);
+  }, [source, first, last, forward, view.height]);
 
   const retry = useCallback(() => {
-    source.ensureRange(first, last);
+    source.ensureRange(first, last, forward);
     source.start();
-  }, [source, first, last]);
+  }, [source, first, last, forward]);
   return { ref, view, layout, spacer: bounds.height, reachable, retry };
 }
