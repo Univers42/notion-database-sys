@@ -57,6 +57,7 @@ import {
   type LivePageRecord,
   type RememberedReads,
 } from './liveReadPlanning';
+import { announceCutPreload } from './livePreloadNotice';
 import { buildLiveDatabase, buildLivePage, buildLiveState } from './liveStateBuilder';
 import { formatLivePageId, parseLiveDatabaseId, parseLivePageId } from './liveTypes';
 import type { LiveMountRef, LiveSchemaResponse, LiveTableSchema } from './liveTypes';
@@ -283,7 +284,23 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
       rows.push(...page.rows);
       if (page.rows.length < LIVE_MAX_LIMIT) break; // last page reached
     }
+    // Once per adapter: a reload of the same cut table must not repeat the toast.
+    if (!this.cutAnnounced && await this.preloadWasCut(rows.length)) {
+      this.cutAnnounced = true;
+      void announceCutPreload(this.ref, rows.length);
+    }
     return rows.length > MAX_PRELOAD_ROWS ? rows.slice(0, MAX_PRELOAD_ROWS) : rows;
+  }
+
+  private cutAnnounced = false;
+
+  /** A full last page at the cap is ambiguous (exactly 2,000 vs more), so one
+   *  row past the cap decides it — never loaded into the state. A failed probe
+   *  keeps the load successful: the notice is display, not load-critical. */
+  private async preloadWasCut(loaded: number): Promise<boolean> {
+    if (loaded < MAX_PRELOAD_ROWS) return false;
+    const probe = await listLiveRows(this.ref.dbId, this.ref.table, { limit: 1, offset: loaded }).catch(() => null);
+    return (probe?.rows.length ?? 0) > 0;
   }
 
   /** op=list with the translated server-side filter/sort/limit. */
