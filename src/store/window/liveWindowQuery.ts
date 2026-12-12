@@ -159,7 +159,10 @@ function nodes(clause: Clause): number {
 // Byte order puts Z before a where client locale sorting can put a first.
 // Ascending SQLite puts NULL first while the client puts empty values last.
 // Every column sorts by its stored value: a date kept as text sorts as text.
-export function planWindowQuery(input: Inputs) {
+export function planWindowQuery(given: Inputs) {
+  // A derived property (`__place`) has no engine column, and the router refuses the name.
+  const stored = Object.entries(given.properties).filter(([id]) => !id.startsWith('__'));
+  const input: Inputs = { ...given, properties: Object.fromEntries(stored) };
   const clientSide: string[] = [];
   const order = input.sorts.map(({ propertyId, direction }, index): WindowOrderKey => {
     if (!input.properties[propertyId]) clientSide.push(`Cannot sort ${propertyId} (unknown column)`);
