@@ -48,11 +48,11 @@ function loadEdits(mount: LiveMountRef, onChange: () => void) {
   };
 }
 
-function openWindow(mount: LiveMountRef, { order, filter, key }: WindowPlan, onChange: () => void) {
+function createSource(mount: LiveMountRef, { order, filter }: WindowPlan, onChange: () => void,
+  initialColumns?: readonly WindowColumn[]) {
   const { dbId, table } = mount;
-  const editing = loadEdits(mount, onChange);
   const cache = new WindowBlockCache();
-  let columns: readonly WindowColumn[] | undefined;
+  let columns = initialColumns;
   let estimate: WindowCount | undefined;
   const source = new WindowSource({
     resource: table, order, filter, blockRows: BLOCK, cache, onChange,
@@ -66,17 +66,69 @@ function openWindow(mount: LiveMountRef, { order, filter, key }: WindowPlan, onC
     },
   });
   return {
-    mount, key, filtered: filter !== undefined, source, cache,
-    dispose() { editing.dispose(); source.dispose(); },
-    get edits() { return columns && !editing.edits?.readOnlyReason(columns) ? editing.edits : undefined; },
-    get readOnlyReason() {
-      return editing.error ?? (columns && editing.edits?.readOnlyReason(columns));
-    },
+    source, cache,
     get columns() { return columns; },
     get count() {
       const count = source.count();
       return count?.exact || (count?.n ?? 0) > (estimate?.n ?? 0) ? count : estimate ?? count;
     },
+  };
+}
+
+function replaceableSource(mount: LiveMountRef, plan: WindowPlan, onChange: () => void) {
+  let current = createSource(mount, plan, onChange);
+  let disposed = false;
+  let previous: ReturnType<typeof createSource> | undefined;
+  let target = 0;
+  function changed() {
+    const reachable = current.source.reachableRows();
+    if (previous && (reachable >= target || (current.count?.exact && reachable >= current.count.n))) {
+      previous = undefined;
+    }
+    onChange();
+  }
+  return {
+    get current() { return current; },
+    get scrollBoundsSource() { return previous; },
+    refresh(viewportEnd = 0) {
+      if (disposed) return;
+      // The scroll controller clamps to the indexed frontier. Keep its old bounds
+      // until the replacement can reach the viewport, without showing stale rows.
+      previous ??= current;
+      target = viewportEnd;
+      current.source.dispose();
+      current = createSource(mount, plan, changed, current.columns);
+      current.source.ensureRange(0, 0);
+      current.source.start();
+      changed();
+    },
+    dispose() {
+      disposed = true;
+      current.source.dispose();
+    },
+  };
+}
+
+function openWindow(mount: LiveMountRef, plan: WindowPlan, onChange: () => void) {
+  const editing = loadEdits(mount, onChange);
+  const windowData = replaceableSource(mount, plan, onChange);
+  return {
+    mount, key: plan.key, filtered: plan.filter !== undefined, sorted: plan.order.length > 0,
+    get source() { return windowData.current.source; },
+    get cache() { return windowData.current.cache; },
+    get columns() { return windowData.current.columns; },
+    get count() { return windowData.current.count; },
+    get scrollBoundsSource() { return windowData.scrollBoundsSource; },
+    refresh: windowData.refresh,
+    get edits() {
+      const { columns } = windowData.current;
+      return columns && !editing.edits?.readOnlyReason(columns) ? editing.edits : undefined;
+    },
+    get readOnlyReason() {
+      const { columns } = windowData.current;
+      return editing.error ?? (columns && editing.edits?.readOnlyReason(columns));
+    },
+    dispose() { editing.dispose(); windowData.dispose(); },
   };
 }
 

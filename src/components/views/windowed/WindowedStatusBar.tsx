@@ -24,9 +24,10 @@ interface StatusProps {
   filtered: boolean;
   reason?: string;
   error?: string;
+  children?: React.ReactNode;
 }
 
-export function WindowedStatusBar({ id, count, reachable, filtered, reason, error }: StatusProps) {
+export function WindowedStatusBar({ id, count, reachable, filtered, reason, error, children }: StatusProps) {
   const counting = filtered && !count?.exact;
   // Caveat: without a server estimate the known preload and frontier are
   // lower bounds, so the approximate total can grow until indexing finishes.
@@ -35,6 +36,7 @@ export function WindowedStatusBar({ id, count, reachable, filtered, reason, erro
   return (
     <div className={bar}>
       <span>{counting ? 'Matching rows · counting…' : `All ${total} rows`}{reason && ` · read-only (${reason})`}</span>
+      {children}
       {error && <span role="alert">{error}</span>}
       <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id, filtered ? 'unknown' : total)}>
         Edit the first 2,000 rows

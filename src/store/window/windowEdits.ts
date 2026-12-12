@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { pickTitleColumn } from '../live/liveSchemaMapper';
 import { liveInsertValue } from '../live/liveRowInsert';
 import type { LiveColumnSchema, LiveRowsResponse, LiveTableSchema } from '../live/liveTypes';
 import { checkLiveRowCount, livePkFilter, type LiveWriteResult } from '../live/liveWriteClient';
@@ -60,15 +61,20 @@ function convert(column: LiveColumnSchema, text: string): WindowCellValue {
   throw new Error('Unsupported cell value.');
 }
 
-function verify(table: string, { status, body }: LiveWriteResult) {
+function checkStatus({ status, body }: LiveWriteResult) {
   const result = body as (LiveRowsResponse & { message?: string }) | null;
   if (status < 200 || status >= 300) throw new Error(result?.message || 'Could not save this edit.');
+  return result;
+}
+
+function verify(table: string, response: LiveWriteResult, deleting = false) {
+  const result = checkStatus(response);
   if (typeof (result?.affected_rows ?? result?.rowCount) !== 'number') {
     throw new Error('Missing affected row count.');
   }
-  const count = checkLiveRowCount(table, body);
-  if (count === 0) throw new Error('Cannot save because this row no longer exists.');
-  if (count !== 1) throw new Error(`Expected one row, but ${count} rows changed.`);
+  const count = checkLiveRowCount(table, result);
+  if (count === 0) throw new Error('This row no longer exists.');
+  if (count !== 1) throw new Error(`Expected one row, but ${count} rows ${deleting ? 'deleted' : 'changed'}.`);
 }
 
 type Send = (op: Record<string, unknown>) => Promise<LiveWriteResult>;
@@ -81,6 +87,8 @@ export class WindowEdits {
   private readonly rows = new Map<string, Map<string, WindowCellValue>>();
   private readonly pending = new Set<string>();
   private message?: string;
+  private writingRow = false;
+  private added = false;
 
   constructor(table: LiveTableSchema, send: Send, onChange: () => void) {
     this.table = table;
@@ -112,6 +120,51 @@ export class WindowEdits {
 
   error() { return this.message; }
 
+  get rowAdded() { return this.added; }
+  get busy() { return this.writingRow; }
+
+  clearStatus() {
+    this.added = false;
+    this.message = undefined;
+    this.onChange();
+  }
+
+  insert() {
+    // The classic publisher uses the title column when the new page has no values.
+    return this.writeRow({ op: 'insert', data: { [pickTitleColumn(this.table)]: '' } });
+  }
+
+  async remove(identity: readonly string[] | undefined) {
+    if (!identity?.length || identity.length !== this.primaryKey.length
+      || !this.primaryKey.every((_, index) => typeof identity[index] === 'string')) return false;
+    return this.writeRow({ op: 'delete', identity });
+  }
+
+  private async writeRow(action: { op: 'insert'; data: Record<string, string> }
+    | { op: 'delete'; identity: readonly string[] }) {
+    if (this.writingRow || this.table.read_only || !this.primaryKey.length) return false;
+    this.writingRow = true;
+    this.clearStatus();
+    try {
+      if (action.op === 'delete') {
+        const key = JSON.stringify(action.identity);
+        const filter = livePkFilter(this.table, action.identity);
+        verify(this.table.name, await this.send({ op: 'delete', filter }), true);
+        this.rows.delete(key);
+      } else {
+        checkStatus(await this.send(action));
+        this.added = true;
+      }
+      return true;
+    } catch (error) {
+      this.message = error instanceof Error ? error.message : String(error);
+      return false;
+    } finally {
+      this.writingRow = false;
+      this.onChange();
+    }
+  }
+
   private update(key: string, column: string, value: WindowCellValue | undefined) {
     const row = new Map(this.rows.get(key));
     if (value === undefined) row.delete(column);
@@ -120,9 +173,10 @@ export class WindowEdits {
     else this.rows.delete(key);
   }
 
-  // Caveat: sorting and filtering refresh only on reopen, so nonmatching rows stay visible.
+  // Caveat: sorting and filtering refresh on row changes or reopen, so nonmatching rows stay visible.
   // Last write wins for this column, overwriting intervening edits by other programs.
   async commit({ identity, column, text, tag }: Edit) {
+    this.added = false;
     const key = JSON.stringify(identity);
     const cell = JSON.stringify([key, column]);
     if (this.pending.has(cell)) {

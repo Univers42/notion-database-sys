@@ -27,6 +27,7 @@ interface SlotProps {
   overlay?: ReadonlyMap<string, WindowCellValue>;
   shown: boolean;
   columns: VisibleColumns;
+  askDelete: (key: string) => void;
   retry: () => void;
   block?: DecodedWindowBlock;
   values?: readonly WindowCellValue[];
@@ -92,10 +93,15 @@ const Slot = memo(function Slot(props: SlotProps) {
   const { row, shown, columns, error, retry } = props;
   return (
     <div role="row" aria-hidden={!shown} aria-rowindex={shown ? row + 1 : undefined}
-      className="flex h-[34px] border-b border-line text-sm leading-[34px] hover:bg-hover-surface-accent"
+      className="group/window-row flex h-[34px] border-b border-line text-sm leading-[34px] hover:bg-hover-surface-accent"
       style={{ visibility: shown ? 'visible' : 'hidden' }}>
-      <div role="gridcell" className="w-[72px] shrink-0 border-r border-line px-2 text-right text-ink-muted">
+      <div role="gridcell" className="relative w-[72px] shrink-0 border-r border-line px-2 text-right text-ink-muted">
         {shown && (row + 1)}
+        {props.visible && props.identityKey && (
+          <button key={props.identityKey} type="button" aria-label="Delete row"
+            className="absolute left-1 top-1 h-6 w-6 rounded bg-surface-secondary leading-6 opacity-0 group-hover/window-row:opacity-100 group-focus-within/window-row:opacity-100"
+            onClick={() => props.identityKey && props.askDelete(props.identityKey)}>×</button>
+        )}
       </div>
       {error !== undefined ? (
         <button role="gridcell" type="button" className="sticky left-0 px-2 underline"
@@ -113,10 +119,11 @@ interface RowsProps {
   columns: VisibleColumns;
   reachable: number;
   height: number;
+  askDelete: (key: string) => void;
   retry: () => void;
 }
 
-export function WindowedRows({ data, layout, columns, reachable, retry, height }: RowsProps) {
+export function WindowedRows({ data, layout, columns, reachable, retry, height, askDelete }: RowsProps) {
   const { source, cache, edits } = data;
   const firstError = source.blockError(0);
   if (firstError !== undefined && layout.first < 0) {
@@ -139,7 +146,7 @@ export function WindowedRows({ data, layout, columns, reachable, retry, height }
         const identityKey = identity && JSON.stringify(identity);
         const top = layout.translate + slot * ROW;
         return (
-          <Slot key={row} edits={edits} visible={top + ROW > 0 && top < height}
+          <Slot key={row} askDelete={askDelete} edits={edits} visible={top + ROW > 0 && top < height}
             identityKey={identityKey} overlay={identityKey ? edits?.snapshot(identityKey) : undefined}
             row={row} shown={shown} columns={columns} retry={retry}
             error={shown ? source.blockError(row) : undefined}
