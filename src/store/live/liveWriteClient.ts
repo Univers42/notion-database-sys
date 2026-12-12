@@ -29,6 +29,7 @@
 import { emitLiveWriteNotice } from './liveNotice';
 import { decodeLiveKey, NO_PRIMARY_KEY } from './liveRowIdentity';
 import { bigintWireValue, type LiveRowsResponse, type LiveTableSchema } from './liveTypes';
+import { parseLiveJson } from './liveJson';
 
 // `?? {}` keeps the module import-safe outside Vite (e.g. node:test).
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
@@ -64,7 +65,15 @@ export async function postLiveWrite(path: string, payload: unknown): Promise<Liv
       headers,
       body: JSON.stringify(payload),
     });
-    const body: unknown = await response.json().catch(() => null);
+    const text = await response.text().catch(() => '');
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = parseLiveJson(text);
+      } catch {
+        body = null;
+      }
+    }
     return { status: response.status, body };
   } catch (error) {
     return { status: 0, body: { message: error instanceof Error ? error.message : String(error) } };
@@ -103,7 +112,10 @@ export function livePkFilter(table: LiveTableSchema, pk: string): Record<string,
       return;
     }
     const numeric = column && PK_NUMERIC_TYPES.has(column.normalized_type) && part.trim() !== '';
-    filter[name] = numeric && Number.isFinite(Number(part)) ? Number(part) : part;
+    const parsed = numeric ? Number(part) : null;
+    filter[name] = parsed !== null && Number.isFinite(parsed) && Number.isSafeInteger(parsed)
+      ? parsed
+      : part;
   });
   return filter;
 }

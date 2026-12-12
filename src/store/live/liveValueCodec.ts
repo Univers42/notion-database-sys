@@ -94,10 +94,13 @@ export function placeAddressFromRaw(raw: unknown): string {
   return toDisplayString(value);
 }
 
-/** Lenient numeric coercion: numbers pass, numeric strings parse, else null. */
-export function toNumberValue(raw: unknown): number | null {
+/** Lenient numeric coercion: unsafe integer strings stay strings; ordinary
+ *  numeric strings and safe values still use JS numbers. */
+export function toNumberValue(raw: unknown): number | string | null {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (typeof raw === 'string' && raw.trim() !== '') {
+    const text = raw.trim();
+    if (/^-?\d+$/.test(text) && !Number.isSafeInteger(Number(text))) return text;
     const parsed = Number(raw);
     return Number.isFinite(parsed) ? parsed : null;
   }

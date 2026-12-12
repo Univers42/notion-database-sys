@@ -25,6 +25,7 @@
 import { AdapterError } from '../../component/types';
 import type { LiveListParams, LiveRowsResponse, LiveSchemaResponse } from './liveTypes';
 import { shareInFlight } from './liveReadPlanning';
+import { parseLiveJson } from './liveJson';
 
 // `?? {}` keeps the module import-safe outside Vite (e.g. node:test).
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
@@ -70,7 +71,15 @@ export async function requestLive<T>(path: string, init: RequestInit): Promise<T
     const message = error instanceof Error ? error.message : String(error);
     throw new AdapterError(message, 503, path, 'FETCH_FAILED');
   }
-  const payload: unknown = await response.json().catch(() => null);
+  const text = await response.text().catch(() => '');
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = parseLiveJson(text);
+    } catch {
+      payload = null;
+    }
+  }
   if (!response.ok) {
     const body = (payload ?? {}) as { message?: unknown; error?: unknown };
     const message = typeof body.message === 'string'

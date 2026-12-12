@@ -24,6 +24,8 @@
  * drops reconnect with 2s→30s exponential backoff, reset on SUBSCRIBED.
  */
 
+import { parseLiveJson } from './liveJson';
+
 export interface LiveRealtimeEventFrame {
   event_id: string;
   topic: string;
@@ -144,7 +146,7 @@ export class LiveRealtimeSocket {
     this.lastSeen = Date.now();
     let frame: { type?: string; code?: string; event?: LiveRealtimeEventFrame };
     try {
-      frame = JSON.parse(String(data)) as typeof frame;
+      frame = parseLiveJson(String(data)) as typeof frame;
     } catch {
       return; // not a protocol frame
     }

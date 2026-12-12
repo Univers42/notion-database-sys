@@ -185,7 +185,7 @@ export function decodeLivePlaceValue(
   if (place.lat && place.lng) {
     const lat = toNumberValue(row[place.lat]); // null/'' are MISSING, not 0
     const lng = toNumberValue(row[place.lng]);
-    if (lat === null || lng === null) return null;
+    if (typeof lat !== 'number' || typeof lng !== 'number') return null;
     const raw = place.address ? row[place.address] : '';
     return { lat, lng, address: typeof raw === 'string' ? raw : '' };
   }

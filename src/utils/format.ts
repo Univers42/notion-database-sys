@@ -38,6 +38,9 @@ export function formatNumber(val: number): string {
 export function formatLiveNumber(value: unknown, isLiveRow: boolean): string {
   if (typeof value === 'string') {
     if (value.trim() === '') return '';
+    if (/^-?\d+$/.test(value.trim()) && !Number.isSafeInteger(Number(value))) {
+      return value;
+    }
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) return value;
   }

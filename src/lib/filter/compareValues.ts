@@ -25,11 +25,31 @@ import { isEmpty } from './filterHelpers';
  * @param direction - Sort direction ('asc' or 'desc')
  * @returns negative if a < b, 0 if equal, positive if a > b (adjusted for direction)
  */
+/** An integer a double cannot hold arrives as its digits (liveJson.ts); 16 digits is
+ *  where doubles stop being exact, so shorter text keeps the ordinary comparison. */
+const LONG_INTEGER = /^-?\d{16,}$/;
+
+function asInteger(value: unknown): bigint | null {
+  if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : null;
+  return typeof value === 'string' && /^-?\d+$/.test(value) ? BigInt(value) : null;
+}
+
+function isLongInteger(value: unknown): boolean {
+  return typeof value === 'string' && LONG_INTEGER.test(value);
+}
+
 export function compareValues(a: unknown, b: unknown, direction: 'asc' | 'desc'): number {
   const mult = direction === 'asc' ? 1 : -1;
   const aEmpty = isEmpty(a);
   const bEmpty = isEmpty(b);
   if (aEmpty || bEmpty) return Number(aEmpty) - Number(bEmpty);
+  if (isLongInteger(a) || isLongInteger(b)) {
+    const aInteger = asInteger(a);
+    const bInteger = asInteger(b);
+    if (aInteger !== null && bInteger !== null) {
+      return (aInteger < bInteger ? -1 : Number(aInteger > bInteger)) * mult;
+    }
+  }
   const aFiniteNumber = typeof a === 'number' && Number.isFinite(a);
   const bFiniteNumber = typeof b === 'number' && Number.isFinite(b);
   if (aFiniteNumber && typeof b === 'string') {
