@@ -93,7 +93,8 @@ export function TopBarActions({
   onNewPage, locked = false, settingsLocked = false,
 }: Readonly<TopBarActionsProps>) {
   const templates = useTemplatesController();
-  const windowed = useSyncExternalStore(liveWindowRegistry.subscribe, () => !!liveWindowRegistry.get(databaseId));
+  const isWindowed = () => !!liveWindowRegistry.get(databaseId);
+  const windowed = useSyncExternalStore(liveWindowRegistry.subscribe, isWindowed, isWindowed);
   const canCreate = useCanCreateRecords() && !windowed;
   const defaultTemplateId = templates?.list.find((t) => t.isDefault)?.id;
   const handlePrimaryNew = () => {

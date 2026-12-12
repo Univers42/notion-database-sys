@@ -35,7 +35,7 @@ export function NewRow({ edits, insert }: Readonly<Props>) {
     <form aria-label="New row" className="flex flex-wrap items-center gap-2" onSubmit={event => void submit(event)}
       onKeyDown={event => { if (event.key === 'Escape') setValues(undefined); }}>
       {required.map((column, index) => (
-        <input key={column.name} aria-label={column.name} placeholder={column.name} required
+        <input key={column.name} name={column.name} aria-label={column.name} placeholder={column.name} required
           autoFocus={index === 0} value={values[column.name] ?? ''}
           className="w-32 rounded border border-line bg-transparent px-1.5 py-0.5"
           onChange={event => setValues({ ...values, [column.name]: event.target.value })} />
