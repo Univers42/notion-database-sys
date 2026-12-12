@@ -66,6 +66,22 @@ export interface WindowResponse {
   count?: WindowCount;
 }
 
+export interface SeekIndexRequest {
+  op: 'seek_index';
+  resource: string;
+  filter?: unknown;
+  order: readonly WindowOrderKey[];
+  stride: number;
+  after?: OpaqueCursor | null;
+  budget_ms?: number;
+}
+
+export interface SeekIndexResponse {
+  anchors: readonly OpaqueCursor[];
+  scanned: number;
+  done: boolean;
+}
+
 export interface DecodedWindowBlock {
   cols: readonly WindowColumn[];
   rows: readonly (readonly WindowCellValue[])[];

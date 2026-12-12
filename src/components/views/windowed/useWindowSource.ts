@@ -14,7 +14,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { getLiveSchema } from '../../../store/live/liveMountClient';
 import { writeLiveTableOp } from '../../../store/live/liveWriteClient';
 import { WindowEdits } from '../../../store/window/windowEdits';
-import { fetchLiveWindow } from '../../../store/live/liveWindowClient';
+import {
+  fetchLiveSeekIndex,
+  fetchLiveWindow,
+  liveSeekIndexSupported,
+} from '../../../store/live/liveWindowClient';
 import type { LiveMountRef } from '../../../store/live/liveTypes';
 import { WindowBlockCache } from '../../../store/window/blockCache';
 import type { WindowColumn, WindowCount } from '../../../store/window/windowQuery';
@@ -49,13 +53,16 @@ function loadEdits(mount: LiveMountRef, onChange: () => void) {
 }
 
 function createSource(mount: LiveMountRef, { order, filter }: WindowPlan, onChange: () => void,
-  initialColumns?: readonly WindowColumn[]) {
+  canSeek: boolean, initialColumns?: readonly WindowColumn[]) {
   const { dbId, table } = mount;
   const cache = new WindowBlockCache();
   let columns = initialColumns;
   let estimate: WindowCount | undefined;
   const source = new WindowSource({
     resource: table, order, filter, blockRows: BLOCK, cache, onChange,
+    ...(canSeek && {
+      seek: (request, signal) => fetchLiveSeekIndex(dbId, table, request, signal),
+    }),
     async fetch(request, signal) {
       const page = await fetchLiveWindow(dbId, table, request, signal);
       if (!signal.aborted && !request.fields && request.limit === BLOCK) {
@@ -75,8 +82,8 @@ function createSource(mount: LiveMountRef, { order, filter }: WindowPlan, onChan
   };
 }
 
-function replaceableSource(mount: LiveMountRef, plan: WindowPlan, onChange: () => void) {
-  let current = createSource(mount, plan, onChange);
+function replaceableSource(mount: LiveMountRef, plan: WindowPlan, onChange: () => void, canSeek: boolean) {
+  let current = createSource(mount, plan, onChange, canSeek);
   let disposed = false;
   let previous: ReturnType<typeof createSource> | undefined;
   let target = 0;
@@ -97,7 +104,7 @@ function replaceableSource(mount: LiveMountRef, plan: WindowPlan, onChange: () =
       previous ??= current;
       target = viewportEnd;
       current.source.dispose();
-      current = createSource(mount, plan, changed, current.columns);
+      current = createSource(mount, plan, changed, canSeek, current.columns);
       current.source.ensureRange(0, 0);
       current.source.start();
       changed();
@@ -109,9 +116,9 @@ function replaceableSource(mount: LiveMountRef, plan: WindowPlan, onChange: () =
   };
 }
 
-function openWindow(mount: LiveMountRef, plan: WindowPlan, onChange: () => void) {
+function openWindow(mount: LiveMountRef, plan: WindowPlan, onChange: () => void, canSeek: boolean) {
   const editing = loadEdits(mount, onChange);
-  const windowData = replaceableSource(mount, plan, onChange);
+  const windowData = replaceableSource(mount, plan, onChange, canSeek);
   return {
     mount, key: plan.key, filtered: plan.filter !== undefined, sorted: plan.order.length > 0,
     get source() { return windowData.current.source; },
@@ -139,11 +146,23 @@ export function useWindowSource(mount: LiveMountRef, plan: WindowPlan) {
   useLayoutEffect(() => { latest.current = plan; }, [plan]);
   const [data, setData] = useState<GridData>();
   useLayoutEffect(() => {
-    const grid = openWindow(mount, latest.current, () => setData({ ...grid }));
-    setData(grid);
-    grid.source.ensureRange(0, 0);
-    grid.source.start();
-    return grid.dispose;
+    let disposed = false;
+    let grid: GridData | undefined;
+    getLiveSchema(mount.dbId).then(
+      schema => liveSeekIndexSupported(schema),
+      () => false,
+    ).then(canSeek => {
+      if (disposed) return;
+      const opened = openWindow(mount, latest.current, () => setData({ ...opened }), canSeek);
+      grid = opened;
+      setData(opened);
+      opened.source.ensureRange(0, 0);
+      opened.source.start();
+    });
+    return () => {
+      disposed = true;
+      grid?.dispose();
+    };
   }, [mount, plan.key]);
   return data?.mount === mount && data.key === plan.key ? data : undefined;
 }

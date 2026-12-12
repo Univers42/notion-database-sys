@@ -12,8 +12,11 @@
 
 import { WindowBlockCache } from './blockCache.ts';
 import { SeekIndex } from './seekIndex.ts';
+import { SeekScanner } from './seekScanner.ts';
 import {
   decodeWindowResponse,
+  type SeekIndexRequest,
+  type SeekIndexResponse,
   type WindowCellValue,
   type WindowCount,
   type WindowRequest,
@@ -27,6 +30,7 @@ interface WindowSourceOptions {
   filter?: unknown;
   order: WindowRequest['order'];
   fetch: (request: WindowRequest, signal: AbortSignal) => Promise<WindowResponse>;
+  seek?: (request: SeekIndexRequest, signal: AbortSignal) => Promise<SeekIndexResponse>;
   blockRows?: number;
   cache?: WindowBlockCache;
   onChange: () => void;
@@ -51,6 +55,7 @@ export class WindowSource {
   private disposed = false;
   private queued = false;
   private countController?: AbortController;
+  private readonly scanner?: SeekScanner;
 
   constructor(options: WindowSourceOptions) {
     this.options = options;
@@ -60,6 +65,7 @@ export class WindowSource {
       throw new RangeError('blockRows must be an integer from 1 to 512');
     }
     this.field = options.order[0]?.[0];
+    if (options.seek) this.scanner = new SeekScanner(options);
   }
 
   rowAt(row: number): readonly WindowCellValue[] | undefined {
@@ -215,10 +221,16 @@ export class WindowSource {
   }
 
   // Caveat: one request per 1,024 rows (~12,700 for 13 M) leaves distant rows
-  // unreachable for the first seconds. The planned router seek_index will replace this walk.
+  // unreachable for the first seconds. When seek_index is supported, SeekScanner replaces this walk.
   private walk(): void {
     const base = this.frontier;
     if (this.total?.exact && base + STRIDE >= this.total.n) return;
+    const { seek } = this.options;
+    if (seek && this.scanner?.enabled) {
+      this.probe = new AbortController();
+      void this.advanceSeek(base, seek, this.scanner, this.probe.signal);
+      return;
+    }
     const request = this.request(this.tailOffset === null ? 1 : 512);
     request.offset = this.tailOffset ?? STRIDE - 1;
     const anchor = this.anchors.lookup(base);
@@ -226,6 +238,24 @@ export class WindowSource {
     if (this.field !== undefined) request.fields = [this.field];
     this.probe = new AbortController();
     void this.advance(base, request, this.probe.signal);
+  }
+
+  private async advanceSeek(
+    base: number,
+    seek: NonNullable<WindowSourceOptions['seek']>,
+    scanner: SeekScanner,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const result = await scanner.scan(base, seek, this.anchors, this.frontier, this.total, signal);
+    if (signal.aborted) return;
+    if (result) {
+      this.frontier = result.frontier;
+      if (result.total) this.total = result.total;
+      if (result.done) this.walking = false;
+      if (result.changed) this.notify();
+    }
+    this.probe = undefined;
+    this.schedule();
   }
 
   private async advance(base: number, request: WindowRequest, signal: AbortSignal): Promise<void> {
