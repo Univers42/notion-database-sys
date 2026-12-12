@@ -53,6 +53,6 @@ export function WindowedCellEditor(props: Props) {
       finish();
     };
   }, []);
-  return <input ref={input} aria-label={props.column} defaultValue={props.initial}
+  return <input ref={input} name="cell-edit" aria-label={props.column} defaultValue={props.initial}
     onBlur={props.close} className="absolute inset-0 h-[34px] w-full bg-surface-primary px-2 outline outline-1" />;
 }
