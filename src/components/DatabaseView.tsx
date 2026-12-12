@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useDatabaseStore } from '../store/dbms/hardcoded/useDatabaseStore';
 import { useActiveViewId, DatabaseScopeProvider } from '../hooks/useDatabaseScope';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -18,8 +18,11 @@ import { ViewSlideStage } from './ViewSlideStage';
 import { GroupSidebar } from './views/shared/GroupSidebar';
 import { sidebarGroupingActive } from '../hooks/useViewGrouping';
 import { orderedDatabaseViews } from '../lib/viewOrder';
-import type { ViewType } from '../types/database';
+import type { ViewConfig, ViewType } from '../types/database';
 
+import { liveWindowRegistry } from '../store/live/liveWindowRegistry';
+import { announcePartialView } from '../store/live/livePreloadNotice';
+import { WindowedTable } from './views/windowed/WindowedTable';
 import { TableView } from './views/table/TableView';
 import { BoardView } from './views/board/BoardView';
 import { CalendarView } from './views/calendar/CalendarView';
@@ -47,6 +50,27 @@ const VIEW_COMPONENTS: Record<ViewType, React.ComponentType> = {
   map: MapView,
 };
 
+function plainTable(view: ViewConfig, searching: boolean) {
+  return view.type === 'table' && !view.filters.length && !view.sorts.length && !view.grouping && !searching;
+}
+
+function useLiveTable(view: ViewConfig | null | undefined) {
+  const id = view?.databaseId ?? '';
+  const mount = useSyncExternalStore(liveWindowRegistry.subscribe, () => liveWindowRegistry.get(id));
+  const total = useSyncExternalStore(liveWindowRegistry.subscribe, () => liveWindowRegistry.editingTotal(id));
+  const searching = useDatabaseStore(state => Boolean(mount && state.searchQuery));
+  const partial = view && !plainTable(view, searching);
+  useEffect(() => {
+    if (mount && partial && !total) announcePartialView(mount);
+  }, [mount, partial, total]);
+
+  return (pane: ViewConfig) => {
+    if (!mount || pane.databaseId !== id || pane.type !== 'table') return null;
+    if (total) return <TableView editingTotal={total} />;
+    return plainTable(pane, searching) ? <WindowedTable id={id} mount={mount} /> : null;
+  };
+}
+
 /** Props for {@link DatabaseView}. */
 export interface DatabaseViewProps {
   /** Override: render this specific view instead of the global active one */
@@ -67,6 +91,8 @@ export function DatabaseView({ viewId, compact = false }: Readonly<DatabaseViewP
   useDateReminders();
 
   const view = resolvedViewId ? views[resolvedViewId] : null;
+
+  const liveTable = useLiveTable(view);
 
   // Position of the active view among its database's views (same order the
   // header tabs render in) — the slide direction is the sign of its change.
@@ -93,7 +119,7 @@ export function DatabaseView({ viewId, compact = false }: Readonly<DatabaseViewP
     const body = (
       <DatabaseScopeProvider key={paneViewId} value={paneViewId}>
         <ErrorBoundary>
-          <PaneComponent />
+          {liveTable(paneView) ?? <PaneComponent />}
         </ErrorBoundary>
       </DatabaseScopeProvider>
     );

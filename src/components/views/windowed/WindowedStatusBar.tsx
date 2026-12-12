@@ -1,0 +1,53 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   WindowedStatusBar.tsx                              :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: dlesieur <dlesieur@student.42.fr>          +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/12/12 00:00:00 by dlesieur          #+#    #+#             */
+/*   Updated: 2026/12/12 00:00:00 by dlesieur         ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
+import React from 'react';
+import { liveWindowRegistry } from '../../../store/live/liveWindowRegistry';
+import type { WindowCount } from '../../../store/window/windowQuery';
+
+const bar = 'flex shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-line px-3 py-1 text-sm text-ink-muted';
+const format = (n: number) => n.toLocaleString('en-US');
+
+interface StatusProps {
+  id: string;
+  count: WindowCount | null;
+  reachable: number;
+}
+
+export function WindowedStatusBar({ id, count, reachable }: StatusProps) {
+  // Caveat: without a server estimate the known preload and frontier are
+  // lower bounds, so the approximate total can grow until indexing finishes.
+  const n = count?.exact ? count.n : Math.max(2000, count?.n ?? 0, reachable);
+  const total = (count?.exact ? '' : '≈') + format(n);
+  return (
+    <div className={bar}>
+      <span>All {total} rows · read-only</span>
+      <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id, total)}>
+        Edit the first 2,000 rows
+      </button>
+      {(!count?.exact || reachable < n) && (
+        <span>Indexing rows… {format(reachable)} of ≈{format(n)} reachable</span>
+      )}
+    </div>
+  );
+}
+
+export function EditingStatusBar({ id, total }: { id: string; total: string }) {
+  return (
+    <div className={bar}>
+      <span>First 2,000 of {total} rows</span>
+      <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id)}>
+        Show all rows
+      </button>
+    </div>
+  );
+}

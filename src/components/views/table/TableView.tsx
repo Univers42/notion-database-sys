@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 import React from 'react';
+import { EditingStatusBar } from '../windowed/WindowedStatusBar';
 import { LiveNewRowDialog } from './LiveNewRowDialog';
 import { useLiveNewRow } from './useLiveNewRow';
 import { PropertyConfigPanel } from '../../PropertyConfigPanel';
@@ -37,7 +38,7 @@ import { resolvePageSize } from '../../../hooks/useViewPager';
 import type { PropertyValue } from '../../../types/database';
 
 /** Renders the full table view with header, rows, grouping, pagination, and cell editing. */
-export function TableView() {
+export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
   const {
     view, database,
     focusedCell, editingCell, selection, clipboard,
@@ -157,6 +158,7 @@ export function TableView() {
 
   return (
     <div className={cn("flex-1 flex flex-col min-h-0")}>
+      {editingTotal && <EditingStatusBar id={view.databaseId} total={editingTotal} />}
       {!isGrouped && <ViewPaginationBar pager={pager} />}
       {/* isolate: the sticky header (z-30), calculation bar (z-20) and selected
           cells (z-10) are layered against each other only. Without it they

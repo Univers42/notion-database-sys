@@ -59,6 +59,7 @@ import {
   type RememberedReads,
 } from './liveReadPlanning';
 import { announceCutPreload } from './livePreloadNotice';
+import { liveWindowRegistry } from './liveWindowRegistry';
 import { buildLiveDatabase, buildLivePage, buildLiveState } from './liveStateBuilder';
 import { decodeLivePosition } from './liveRowIdentity';
 import { formatLivePageId, parseLiveDatabaseId, parseLivePageId } from './liveTypes';
@@ -403,12 +404,12 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
   subscribe(callback: (event: ChangeEvent) => void): () => void {
     this.subscribers.add(callback);
     if (this.subscribers.size === 1) this.startRealtime();
-    return () => {
+    return liveWindowRegistry.track(this.databaseId, this.ref, () => {
       if (this.subscribers.delete(callback) && this.subscribers.size === 0) {
         this.realtime?.stop();
         this.realtime = null;
       }
-    };
+    });
   }
 
   private startRealtime(): void {

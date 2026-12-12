@@ -21,7 +21,9 @@
  */
 
 import { getLiveSchema, requestLive } from './liveMountClient';
-import type { LiveMountRef } from './liveTypes';
+import { liveWindowSupported } from './liveWindowClient';
+import { liveWindowRegistry } from './liveWindowRegistry';
+import { formatLiveDatabaseId, type LiveMountRef } from './liveTypes';
 
 export interface LivePreloadNotice {
   dbId: string;
@@ -62,9 +64,14 @@ const COUNT_ALIAS = 'n';
 
 /** Whole-table COUNT via op=aggregate (no groupBy — the shape baasAggregate's
  *  aggregateCount already proves the router accepts). Null when the engine
- *  is not SQLite or has no aggregate capability. */
-async function countRows(ref: LiveMountRef, signal: AbortSignal): Promise<number | null> {
+ *  is not SQLite or has no aggregate capability. A window owns its own count
+ *  and status bar, so undefined suppresses the preload notice. */
+async function countRows(ref: LiveMountRef, signal: AbortSignal): Promise<number | null | undefined> {
   const schema = await getLiveSchema(ref.dbId); // cached by the load — no extra round trip
+  if (liveWindowSupported(schema)) {
+    if (!signal.aborted) liveWindowRegistry.set(formatLiveDatabaseId(ref), ref);
+    return undefined;
+  }
   // Ruling HT27: an exact COUNT runs only on a local SQLite file. A server engine has no
   // statement timeout in the router yet, and aborting here does not stop the query there.
   if (schema.engine !== 'sqlite' || schema.capabilities?.aggregate !== true) return null;
@@ -80,11 +87,11 @@ async function countRows(ref: LiveMountRef, signal: AbortSignal): Promise<number
 
 /** The total, or null on error / no-aggregate / budget overrun. Never rejects;
  *  the abort stops the network work once the budget is spent. */
-function fetchPreloadTotal(ref: LiveMountRef, budgetMs: number): Promise<number | null> {
+function fetchPreloadTotal(ref: LiveMountRef, budgetMs: number): Promise<number | null | undefined> {
   const abort = new AbortController();
   return new Promise((resolve) => {
     const timer = setTimeout(() => { abort.abort(); resolve(null); }, budgetMs);
-    const settle = (total: number | null): void => { clearTimeout(timer); resolve(total); };
+    const settle = (total: number | null | undefined): void => { clearTimeout(timer); resolve(total); };
     countRows(ref, abort.signal).then(settle, () => settle(null));
   });
 }
@@ -93,6 +100,7 @@ function fetchPreloadTotal(ref: LiveMountRef, budgetMs: number): Promise<number 
  *  total later); `budgetMs` is injectable so tests never wait the real 2 s. */
 export async function announceCutPreload(ref: LiveMountRef, loaded: number, budgetMs: number = TOTAL_BUDGET_MS): Promise<void> {
   const total = await fetchPreloadTotal(ref, budgetMs);
+  if (total === undefined) return;
   emitLivePreloadNotice({
     dbId: ref.dbId,
     table: ref.table,
@@ -100,4 +108,12 @@ export async function announceCutPreload(ref: LiveMountRef, loaded: number, budg
     total,
     message: preloadNoticeMessage(loaded, total),
   });
+}
+
+const announced = new WeakSet<LiveMountRef>();
+
+export function announcePartialView(ref: LiveMountRef) {
+  if (announced.has(ref)) return;
+  announced.add(ref);
+  emitLivePreloadNotice({ ...ref, loaded: 2000, total: null, message: preloadNoticeMessage(2000, null) });
 }
