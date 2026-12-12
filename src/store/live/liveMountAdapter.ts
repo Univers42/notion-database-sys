@@ -48,6 +48,7 @@ import { fetchMountDescriptor, fetchMountProbe, type MountDescriptor, type Mount
 import { inferLiveReferences, needsCrossMountCatalog } from './liveReferenceInfer';
 import { pullLiveViews, pushLiveViews } from './liveViewSync';
 import { loadLiveViews, saveLiveViews } from './liveViewStore';
+import { loadLiveProperties, mergeLiveProperties, saveLiveProperties } from './livePropertyStore';
 import {
   missingReferenceKeys,
   readRowsByKeys,
@@ -91,6 +92,9 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
   /** The views object returned by the last loadState (reload-echo guard so the
    *  freshly-loaded view set isn't re-saved as if the user changed it). */
   private lastLoadedViews: NotionState['views'] | null = null;
+  /** The property map returned by the last loadState (same reload-echo guard
+   *  as lastLoadedViews, for the locally saved UI-only properties). */
+  private lastLoadedProperties: DatabaseSchema['properties'] | null = null;
   /** Set once a 403/401 proves this user can't access the database — every
    *  later load fails fast and realtime never starts (no retry storm). */
   private forbidden: AdapterError | null = null;
@@ -154,6 +158,11 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     if (accountViews) saveLiveViews(this.databaseId, accountViews);
     state.views = { ...state.views, ...(accountViews ?? loadLiveViews(this.databaseId)) };
     this.lastLoadedViews = state.views;
+    // Restore the UI-only properties (formula, …) the DDL path refused, so a
+    // user-added formula survives a relaunch; engine columns win any collision.
+    const database = state.databases[this.databaseId];
+    database.properties = mergeLiveProperties(loadLiveProperties(this.databaseId), database.properties);
+    this.lastLoadedProperties = database.properties;
     // diffLiveState already scopes writes to this.databaseId, so referenced/
     // cross-mount pages are inert — pass the EXACT pages object so the reload-
     // echo guard (next.pages === lastLoadedPages, reference equality) still fires.
@@ -352,6 +361,7 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
   persistState = (next: NotionState, previous?: NotionState): void => {
     this.writes.persist(next, previous);
     this.persistViews(next);
+    this.persistProperties(next);
   };
 
   /** Engine and mount name for the loading/error panes (duck-typed, like persistState). */
@@ -373,6 +383,15 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     );
     saveLiveViews(this.databaseId, mine);
     pushLiveViews(this.databaseId, mine);
+  }
+
+  /** Rewrite THIS database's saved UI-only properties from the current map so
+   *  a deleted formula stays deleted — skipping the reload echo (same object
+   *  ref the load set). Local only: views sync, properties do not yet. */
+  private persistProperties(next: NotionState): void {
+    const properties = next.databases[this.databaseId]?.properties;
+    if (!properties || properties === this.lastLoadedProperties) return;
+    saveLiveProperties(this.databaseId, properties);
   }
 
   /** Corrective events (write pipeline) + realtime deliveries. The realtime
