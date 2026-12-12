@@ -14,7 +14,8 @@
  * (schema, rowsByTable) → NotionState for live mounts, mirroring the structure
  * workspaceDatabaseLoad synthesizes: one Database per table (id =
  * `baas:<dbId>:<table>`, humanized name), pages keyed
- * `baas:<dbId>:<table>:<pk>` (pk from primary_key columns; mongo `_id`),
+ * `baas:<dbId>:<table>:<pk>` (pk from primary_key columns; mongo `_id`; keyless
+ * rows use a read-position identity),
  * one default table view per database + a board view when an enum column
  * exists (grouped by the first select property). App-registered table
  * presets (liveViewPresets) can upgrade text columns to select, derive a
@@ -24,7 +25,12 @@
  */
 
 import type { DatabaseSchema, NotionState, Page, ViewConfig } from '../../component/types';
-import { encodeLiveKey, NO_PRIMARY_KEY } from './liveRowIdentity';
+import {
+  decodeLivePosition,
+  encodeLiveKey,
+  encodeLivePosition,
+  NO_PRIMARY_KEY,
+} from './liveRowIdentity';
 import { humanizeName, liveColumnStyle, mapLiveTable } from './liveSchemaMapper';
 import { promoteTagColumns } from './liveTagColumns';
 import { decodeLiveValue, toDisplayString } from './liveValueCodec';
@@ -154,11 +160,17 @@ export function buildLivePage(
   const pkColumns = table.primary_key;
   // Mongo wire alias: the data plane surfaces `_id` as `id` (normalize_doc),
   // while the schema's primary_key still says `_id` — fall back per column.
-  const pk = pkColumns.length > 0
-    ? encodeLiveKey(pkColumns.map((column) => toDisplayString(
+  let pk: string;
+  if (pkColumns.length > 0) {
+    pk = encodeLiveKey(pkColumns.map((column) => toDisplayString(
         row[column] ?? (column === '_id' ? row.id : undefined) ?? '',
-      )))
-    : toDisplayString(row.id ?? row._id ?? fallbackKey);
+      )));
+  } else {
+    const position = decodeLivePosition(fallbackKey) ?? Number(fallbackKey);
+    // Caveat: after a sort/filter or an insert before the window, this position
+    // names a different row. It is a display-only identity for this read window.
+    pk = encodeLivePosition(Number.isSafeInteger(position) && position >= 0 ? position : 0);
+  }
   const columnsByName = new Map(table.columns.map((column) => [column.name, column]));
   const properties: Record<string, unknown> = {};
   for (const property of Object.values(database.properties)) {
@@ -191,6 +203,7 @@ export function buildLiveState(
   schema: LiveSchemaResponse,
   ref: LiveMountRef,
   rowsByTable: Record<string, Record<string, unknown>[]>,
+  offset = 0,
 ): NotionState {
   const databases: Record<string, DatabaseSchema> = {};
   const pages: Record<string, Page> = {};
@@ -212,7 +225,8 @@ export function buildLiveState(
     databases[database.id] = database;
     Object.assign(views, buildLiveViews(database));
     (rowsByTable[table.name] ?? []).forEach((row, index) => {
-      const page = buildLivePage(row, table, database, tableRef, String(index));
+      const tableOffset = table === primary ? offset : 0;
+      const page = buildLivePage(row, table, database, tableRef, String(tableOffset + index));
       pages[page.id] = page;
     });
   }

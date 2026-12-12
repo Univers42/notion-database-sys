@@ -60,6 +60,7 @@ import {
 } from './liveReadPlanning';
 import { announceCutPreload } from './livePreloadNotice';
 import { buildLiveDatabase, buildLivePage, buildLiveState } from './liveStateBuilder';
+import { decodeLivePosition } from './liveRowIdentity';
 import { formatLivePageId, parseLiveDatabaseId, parseLivePageId } from './liveTypes';
 import type { LiveMountRef, LiveSchemaResponse, LiveTableSchema } from './liveTypes';
 
@@ -167,7 +168,7 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     // cross-mount pages are inert — pass the EXACT pages object so the reload-
     // echo guard (next.pages === lastLoadedPages, reference equality) still fires.
     this.writes.noteLoadedPages(state.pages);
-    const pkColumns = table.primary_key.length > 0 ? table.primary_key : ['id'];
+    const pkColumns = table.primary_key;
     // Baseline only the FIRST page: the poll fallback refetches one page (not
     // the full preload — 4 HTTP calls + an MB-scale hash every 15s), so the
     // divergence comparison must cover the same scope on both sides.
@@ -321,7 +322,9 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     const { params } = translateLivePageQuery(query, schema.engine);
     const result = await listLiveRows(target.dbId, target.table, params);
     const database = buildLiveDatabase(table, target, result.rows);
-    return result.rows.map((row, index) => buildLivePage(row, table, database, target, String(index)));
+    const offset = params.offset ?? 0;
+    return result.rows.map((row, index) =>
+      buildLivePage(row, table, database, target, String(offset + index)));
   }
 
   /** op=get by primary key (lazy relation-name resolution). */
@@ -444,6 +447,20 @@ export async function readLivePageRecord(id: string): Promise<LivePageRecord | n
   const schema = await getLiveSchema(pageRef.dbId);
   const table = schema.tables.find((candidate) => candidate.name === pageRef.table);
   if (!table) return null;
+  if (!table.primary_key.length) {
+    const position = decodeLivePosition(pageRef.pk);
+    if (position === null) return null;
+    const result = await listLiveRows(
+      pageRef.dbId,
+      pageRef.table,
+      { limit: 1, offset: position },
+      'get',
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    const database = buildLiveDatabase(table, pageRef, [row]);
+    return { page: buildLivePage(row, table, database, pageRef, String(position)), database };
+  }
   const result = await listLiveRows(
     pageRef.dbId,
     pageRef.table,

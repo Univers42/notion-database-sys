@@ -14,8 +14,9 @@
  * Identity + wire types for LIVE databases mounted through the mini-baas
  * query-router. A live database id is `baas:<dbId>:<table>` (dbId = registered
  * mount uuid); a live page id appends the row's primary key —
- * `baas:<dbId>:<table>:<pk>` — where the pk segment MAY itself contain colons
- * (keep the entire suffix).
+ *  `baas:<dbId>:<table>:<pk>` — where the pk segment MAY itself contain colons
+ * (keep the entire suffix). Keyless tables use a reserved display position
+ * instead of a data column: `__live_position__:<offset+index>`.
  *
  * Wire shapes mirror the backend contract verbatim:
  * - schema:  data-plane-core `schema.rs` (SchemaDescriptor) wrapped by the

@@ -69,6 +69,17 @@ export function isRequestRejected(error: unknown): boolean {
  *  rows surface `_id` as `id` (normalize_doc) — without the fallback every pk
  *  is '' and natural-order drift flips the hash (false reloads). */
 export function hashLiveRows(rows: Record<string, unknown>[], pkColumns: string[]): string {
+  if (pkColumns.length === 0) {
+    let hash = 5381;
+    rows.forEach((row, position) => {
+      const text = `${position}:${JSON.stringify(row)}`;
+      for (let index = 0; index < text.length; index += 1) {
+        hash = (Math.imul(hash, 33) ^ text.charCodeAt(index)) >>> 0;
+      }
+      hash = (Math.imul(hash, 33) ^ 10) >>> 0;
+    });
+    return `${rows.length}:${hash.toString(36)}`;
+  }
   const keyed = rows.map((row) => ({
     pk: encodeLiveKey(pkColumns
       .map((column) => String(row[column] ?? (column === '_id' ? row.id : undefined) ?? ''))),
@@ -104,7 +115,7 @@ export class LivePoll {
 
   /** Seed/refresh the comparison point from a loadState result. */
   noteBaseline(rows: Record<string, unknown>[], pkColumns?: string[]): void {
-    if (pkColumns && pkColumns.length > 0) this.pkColumns = pkColumns;
+    if (pkColumns) this.pkColumns = pkColumns;
     this.baseline = hashLiveRows(rows, this.pkColumns);
   }
 

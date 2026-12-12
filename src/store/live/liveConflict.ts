@@ -26,7 +26,12 @@ import type { ChangeEvent } from '../../component/types';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
 import { livePkFilter, writeLiveTableOp } from './liveWriteClient';
 import { emitLiveWriteNotice } from './liveNotice';
-import { formatLivePageId, type LiveMountRef, type LiveTableSchema } from './liveTypes';
+import {
+  formatLivePageId,
+  parseLivePageId,
+  type LiveMountRef,
+  type LiveTableSchema,
+} from './liveTypes';
 
 export interface LiveConflictOutcome {
   /** 'corrected' = server row re-applied; 'deleted' = row gone; 'unknown' = refetch failed. */
@@ -63,7 +68,8 @@ export async function resolveLiveConflict(
   if (result.status >= 200 && result.status < 300) {
     const rows = (result.body as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
     if (rows[0]) {
-      const page = buildLivePage(rows[0], table, buildLiveDatabase(table, mount), mount);
+      const position = parseLivePageId(pageId)?.pk ?? '0';
+      const page = buildLivePage(rows[0], table, buildLiveDatabase(table, mount), mount, position);
       emit({ type: 'page-changed', pageId: page.id, changes: page.properties, databaseId });
       outcome = { resolution: 'corrected', message: conflictMessage(mount.table, 'corrected', reason) };
     } else {

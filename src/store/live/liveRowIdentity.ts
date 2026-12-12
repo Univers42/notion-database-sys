@@ -12,6 +12,18 @@
 
 export const NO_PRIMARY_KEY = 'This table has no primary key, so its rows cannot be edited safely.';
 
+export const LIVE_POSITION_PREFIX = '__live_position__:';
+
+export function encodeLivePosition(position: number): string {
+  return `${LIVE_POSITION_PREFIX}${Math.max(0, Math.trunc(position))}`;
+}
+
+export function decodeLivePosition(pk: string): number | null {
+  if (!pk.startsWith(LIVE_POSITION_PREFIX)) return null;
+  const position = Number(pk.slice(LIVE_POSITION_PREFIX.length));
+  return Number.isSafeInteger(position) && position >= 0 ? position : null;
+}
+
 export function encodeLiveKey(parts: string[]): string {
   return parts.length === 1 ? parts[0] : parts.map(encodeURIComponent).join(':');
 }
