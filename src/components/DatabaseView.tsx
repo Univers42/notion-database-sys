@@ -22,6 +22,7 @@ import type { ViewConfig, ViewType } from '../types/database';
 
 import { liveWindowRegistry } from '../store/live/liveWindowRegistry';
 import { announcePartialView } from '../store/live/livePreloadNotice';
+import { planWindowQuery } from '../store/window/liveWindowQuery';
 import { WindowedTable } from './views/windowed/WindowedTable';
 import { TableView } from './views/table/TableView';
 import { BoardView } from './views/board/BoardView';
@@ -50,25 +51,26 @@ const VIEW_COMPONENTS: Record<ViewType, React.ComponentType> = {
   map: MapView,
 };
 
-function plainTable(view: ViewConfig, searching: boolean) {
-  return view.type === 'table' && !view.filters.length && !view.sorts.length && !view.grouping && !searching;
-}
-
-function useLiveTable(view: ViewConfig | null | undefined) {
-  const id = view?.databaseId ?? '';
+function LivePane({ view, active }: { view: ViewConfig; active: boolean }) {
+  const { databaseId: id, filters, sorts, filterConjunction } = view;
   const mount = useSyncExternalStore(liveWindowRegistry.subscribe, () => liveWindowRegistry.get(id));
   const total = useSyncExternalStore(liveWindowRegistry.subscribe, () => liveWindowRegistry.editingTotal(id));
-  const searching = useDatabaseStore(state => Boolean(mount && state.searchQuery));
-  const partial = view && !plainTable(view, searching);
+  const search = useDatabaseStore(state => mount ? state.searchQuery : '');
+  const properties = useDatabaseStore(state => mount && state.databases[id]?.properties);
+  const table = view.type === 'table';
+  const eligible = table && !view.grouping;
+  const plan = useMemo(() => eligible && properties
+    ? planWindowQuery({ filters, sorts, search, properties, filterConjunction })
+    : undefined, [eligible, filters, sorts, search, properties, filterConjunction]);
+  const partial = !plan || plan.clientSide.length > 0;
   useEffect(() => {
-    if (mount && partial && !total) announcePartialView(mount);
-  }, [mount, partial, total]);
+    if (active && mount && partial && !total) announcePartialView(mount);
+  }, [active, mount, partial, total]);
 
-  return (pane: ViewConfig) => {
-    if (!mount || pane.databaseId !== id || pane.type !== 'table') return null;
-    if (total) return <TableView editingTotal={total} />;
-    return plainTable(pane, searching) ? <WindowedTable id={id} mount={mount} /> : null;
-  };
+  if (mount && table && total) return <TableView editingTotal={total} />;
+  if (mount && plan && !partial) return <WindowedTable id={id} mount={mount} plan={plan} />;
+  const Pane = VIEW_COMPONENTS[view.type];
+  return <Pane />;
 }
 
 /** Props for {@link DatabaseView}. */
@@ -92,8 +94,6 @@ export function DatabaseView({ viewId, compact = false }: Readonly<DatabaseViewP
 
   const view = resolvedViewId ? views[resolvedViewId] : null;
 
-  const liveTable = useLiveTable(view);
-
   // Position of the active view among its database's views (same order the
   // header tabs render in) — the slide direction is the sign of its change.
   const orderIndex = useMemo(() => {
@@ -111,15 +111,14 @@ export function DatabaseView({ viewId, compact = false }: Readonly<DatabaseViewP
   // view while a new one slides in.
   const renderPane = (paneViewId: string): React.ReactNode => {
     const paneView = views[paneViewId];
-    const PaneComponent = paneView ? VIEW_COMPONENTS[paneView.type] : null;
-    if (!PaneComponent) return null;
+    if (!paneView || !VIEW_COMPONENTS[paneView.type]) return null;
     // Keyed by view: a compact embed renders every view in one slot, so two views
     // of the same type shared one component and its state (a group collapsed in
     // one table stayed collapsed in the other).
     const body = (
       <DatabaseScopeProvider key={paneViewId} value={paneViewId}>
         <ErrorBoundary>
-          {liveTable(paneView) ?? <PaneComponent />}
+          <LivePane view={paneView} active={paneViewId === resolvedViewId} />
         </ErrorBoundary>
       </DatabaseScopeProvider>
     );

@@ -24,6 +24,7 @@ const STRIDE = 1024;
 
 interface WindowSourceOptions {
   resource: string;
+  filter?: unknown;
   order: WindowRequest['order'];
   fetch: (request: WindowRequest, signal: AbortSignal) => Promise<WindowResponse>;
   blockRows?: number;
@@ -122,8 +123,8 @@ export class WindowSource {
   }
 
   private request(limit: number): WindowRequest {
-    const { resource, order } = this.options;
-    return { op: 'window', resource, order, limit, count: 'none' };
+    const { resource, order, filter } = this.options;
+    return { op: 'window', resource, order, limit, count: 'none', ...(filter !== undefined && { filter }) };
   }
 
   private blockRequest(block: number): WindowRequest | undefined {
@@ -157,10 +158,7 @@ export class WindowSource {
 
   private askCount(): void {
     const request: WindowRequest = {
-      op: 'window',
-      resource: this.options.resource,
-      order: this.options.order,
-      limit: 1,
+      ...this.request(1),
       count: 'exact',
       count_budget_ms: 2000,
     };

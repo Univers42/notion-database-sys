@@ -24,7 +24,7 @@ interface SlotProps {
   retry: () => void;
   block?: DecodedWindowBlock;
   values?: readonly WindowCellValue[];
-  failed: boolean;
+  error?: string;
 }
 
 const cell = 'w-[180px] shrink-0 truncate border-r border-line px-2';
@@ -55,7 +55,7 @@ function cells({ row, columns, block, values }: SlotProps) {
 }
 
 const Slot = memo(function Slot(props: SlotProps) {
-  const { row, shown, columns, failed, retry } = props;
+  const { row, shown, columns, error, retry } = props;
   return (
     <div role="row" aria-hidden={!shown} aria-rowindex={shown ? row + 1 : undefined}
       className="flex h-[34px] border-b border-line text-sm leading-[34px] hover:bg-hover-surface-accent"
@@ -63,9 +63,9 @@ const Slot = memo(function Slot(props: SlotProps) {
       <div role="gridcell" className="w-[72px] shrink-0 border-r border-line px-2 text-right text-ink-muted">
         {shown && (row + 1)}
       </div>
-      {failed ? (
+      {error !== undefined ? (
         <button role="gridcell" type="button" className="sticky left-0 px-2 underline"
-          onClick={retry}>Could not load these rows — retry</button>
+          onClick={retry}>{error || 'Could not load these rows'} — retry</button>
       ) : (
         <div className="flex" style={{ marginLeft: columns.offset }}>{cells(props)}</div>
       )}
@@ -83,6 +83,15 @@ interface RowsProps {
 
 export function WindowedRows({ data, layout, columns, reachable, retry }: RowsProps) {
   const { source, cache } = data;
+  const firstError = source.blockError(0);
+  if (firstError !== undefined && layout.first < 0) {
+    return (
+      <div role="alert" className="sticky left-0 w-fit px-2 py-1 text-sm">
+        {firstError || 'Could not load these rows'}{' '}
+        <button type="button" className="underline" onClick={retry}>Retry</button>
+      </div>
+    );
+  }
   return (
     <div style={{ transform: `translateY(${layout.translate}px)` }}>
       {Array.from({ length: layout.slots }, (_, slot) => {
@@ -90,7 +99,7 @@ export function WindowedRows({ data, layout, columns, reachable, retry }: RowsPr
         const shown = row >= 0 && row < reachable;
         return (
           <Slot key={slot} row={row} shown={shown} columns={columns} retry={retry}
-            failed={shown && source.blockError(row) !== undefined}
+            error={shown ? source.blockError(row) : undefined}
             block={shown ? cache.peek(Math.floor(row / BLOCK)) : undefined}
             values={shown ? source.rowAt(row) : undefined} />
         );

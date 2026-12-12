@@ -21,20 +21,22 @@ interface StatusProps {
   id: string;
   count: WindowCount | null;
   reachable: number;
+  filtered: boolean;
 }
 
-export function WindowedStatusBar({ id, count, reachable }: StatusProps) {
+export function WindowedStatusBar({ id, count, reachable, filtered }: StatusProps) {
+  const counting = filtered && !count?.exact;
   // Caveat: without a server estimate the known preload and frontier are
   // lower bounds, so the approximate total can grow until indexing finishes.
-  const n = count?.exact ? count.n : Math.max(2000, count?.n ?? 0, reachable);
+  const n = count?.exact ? count.n : Math.max(filtered ? 0 : 2000, count?.n ?? 0, reachable);
   const total = (count?.exact ? '' : '≈') + format(n);
   return (
     <div className={bar}>
-      <span>All {total} rows · read-only</span>
-      <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id, total)}>
+      <span>{counting ? 'Matching rows · counting…' : `All ${total} rows`} · read-only</span>
+      <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id, filtered ? 'unknown' : total)}>
         Edit the first 2,000 rows
       </button>
-      {(!count?.exact || reachable < n) && (
+      {!counting && (!count?.exact || reachable < n) && (
         <span>Indexing rows… {format(reachable)} of ≈{format(n)} reachable</span>
       )}
     </div>
@@ -44,7 +46,7 @@ export function WindowedStatusBar({ id, count, reachable }: StatusProps) {
 export function EditingStatusBar({ id, total }: { id: string; total: string }) {
   return (
     <div className={bar}>
-      <span>First 2,000 of {total} rows</span>
+      <span>{total === 'unknown' ? 'First 2,000 rows' : `First 2,000 of ${total} rows`}</span>
       <button type="button" className="underline" onClick={() => liveWindowRegistry.edit(id)}>
         Show all rows
       </button>
