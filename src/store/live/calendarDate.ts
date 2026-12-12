@@ -62,9 +62,12 @@ export function formatClock(source: unknown, date = parseCalendarDate(source)): 
   // A wall clock can fall inside a DST gap in the viewer's zone.
   const parts = typeof source === 'string' && TIMESTAMP.exec(source);
   if (parts && !parts[5]) return parts[2] + (Number(parts[3]) ? ':' + parts[3] : '');
+  // An instant is shown on the viewer's clock, in the app's 12-hour form; only a
+  // wall clock with no zone (above) keeps the engine's own text.
   const pad = (n: number) => String(n).padStart(2, '0');
+  const hours = date.getHours();
   const seconds = date.getSeconds();
-  return pad(date.getHours()) + ':' + pad(date.getMinutes()) + (seconds ? ':' + pad(seconds) : '');
+  return `${hours % 12 || 12}:${pad(date.getMinutes())}${seconds ? ':' + pad(seconds) : ''} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
 export function serializeCalendarEdit(date: Date, original: unknown, includeTime: boolean): string {
