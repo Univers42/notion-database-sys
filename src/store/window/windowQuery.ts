@@ -11,7 +11,7 @@
 /* ************************************************************************** */
 
 /** Opaque keyset cursor issued by the router; never parsed or built on the client (HT3). */
-export type OpaqueCursor = string;
+export type OpaqueCursor = WindowCellValue | readonly OpaqueCursor[] | { readonly [key: string]: OpaqueCursor };
 
 export type WindowOrderDirection = 'asc' | 'desc';
 
