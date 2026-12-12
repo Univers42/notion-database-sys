@@ -1,5 +1,7 @@
 import type { SchemaProperty } from '../../component/types';
 import { enumOptions } from './liveSchemaMapper';
+import type { LiveColumnSchema } from './liveTypes';
+import { toDisplayString } from './liveValueCodec';
 
 /**
  * Which columns choose from a set of values (#272). The engine's schema decides first:
@@ -8,10 +10,12 @@ import { enumOptions } from './liveSchemaMapper';
  * (`["read","update"]`), an array with no declared values, and text that keeps repeating
  * a few short values with no enum behind it.
  *
- * Caveat: the rows are a sample. A list column whose rows are all empty stays text, options
- * are only the values seen, capped at MAX_OPTIONS, and a text column that merely looks like
- * a list, or repeats a few values by chance, is offered as tags too. A select still accepts
- * a new value, so a wrong guess costs a differently drawn cell, never a refused edit.
+ * Caveat: the rows are a sample. A list column whose rows are all empty stays text, the
+ * promotion decision reads at most MAX_OPTIONS / MAX_REPEATING_VALUES values, and a text
+ * column that merely looks like a list, or repeats a few values by chance, is offered as
+ * tags too. A select still accepts a new value, so a wrong guess costs a differently drawn
+ * cell, never a refused edit. The sample only DECIDES the type: growTagOptions then adds
+ * every value the rows hold, so a value past the sample is never drawn as "Empty".
  */
 const SAMPLE_ROWS = 50;
 const MAX_TAG_LENGTH = 40;
@@ -89,5 +93,73 @@ export function promoteTagColumns(
     }
     const choices = property.type === 'text' ? repeatingValuesOf(name, rows) : null;
     if (choices) properties[name] = { ...property, type: 'select', options: enumOptions(choices) };
+  }
+}
+
+/** Caveat: past 100 distinct values a "tag" column is free text in practice — a
+ *  100-entry dropdown is already hard to scan and the 8-colour palette has cycled
+ *  a dozen times — so it demotes to text for the whole table instead of growing
+ *  options without bound. 100 sits well above the 30-value promotion cap, so real
+ *  tag columns keep their tags while near-unique columns (slugs, ids) read as text.
+ *  The count covers the rows at hand: a filtered page can judge differently than
+ *  the full preload. */
+const MAX_LIVE_OPTIONS = 100;
+
+/** The values one cell contributes, mirroring decodeLiveValue's select /
+ *  multi_select branches (minus the MySQL SET split — declared columns never grow). */
+function tagValuesOfCell(raw: unknown, multi: boolean): string[] {
+  if (raw === null || raw === undefined || raw === '') return [];
+  if (!multi) return [toDisplayString(raw)];
+  const tags = tagsOfCell(raw);
+  if (tags) return tags;
+  return Array.isArray(raw) ? raw.map(toDisplayString) : [toDisplayString(raw)];
+}
+
+function growOneProperty(
+  properties: Record<string, SchemaProperty>,
+  name: string,
+  property: SchemaProperty,
+  rows: Record<string, unknown>[],
+): void {
+  const options = property.options ?? [];
+  const known = new Set(options.map((option) => option.id));
+  const fresh: string[] = [];
+  const multi = property.type === 'multi_select';
+  for (const row of rows) {
+    for (const value of tagValuesOfCell(row[name], multi)) {
+      if (value === '' || known.has(value)) continue;
+      known.add(value);
+      fresh.push(value);
+    }
+  }
+  if (fresh.length === 0) return;
+  if (known.size > MAX_LIVE_OPTIONS) {
+    properties[name] = { ...property, type: 'text', options: undefined };
+    return;
+  }
+  const ids = options.map((option) => option.id);
+  properties[name] = {
+    ...property,
+    options: [...options, ...enumOptions([...ids, ...fresh]).slice(ids.length)],
+  };
+}
+
+/** Every value the rows hold joins the options (sampled options first, then new
+ *  values in first-seen order; existing option ids and colours never change), so
+ *  a row past the sample never renders "Empty" while the engine holds text. Runs
+ *  on each decode — first load, later pages, poll reloads. Engine-declared enums
+ *  and MySQL SETs keep their declared options: the engine enforces those, and the
+ *  cell renderer draws any stray value as a plain tag. */
+export function growTagOptions(
+  properties: Record<string, SchemaProperty>,
+  rows: Record<string, unknown>[],
+  columns: LiveColumnSchema[] = [],
+): void {
+  const byName = new Map(columns.map((column) => [column.name, column]));
+  for (const [name, property] of Object.entries(properties)) {
+    if (property.type !== 'select' && property.type !== 'multi_select') continue;
+    const column = byName.get(name);
+    if (column?.normalized_type === 'enum' || mysqlSetValues(column?.native_type)) continue;
+    growOneProperty(properties, name, property, rows);
   }
 }

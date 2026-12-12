@@ -32,7 +32,7 @@ import {
   NO_PRIMARY_KEY,
 } from './liveRowIdentity';
 import { humanizeName, liveColumnStyle, mapLiveTable } from './liveSchemaMapper';
-import { promoteTagColumns } from './liveTagColumns';
+import { growTagOptions, promoteTagColumns } from './liveTagColumns';
 import { decodeLiveValue, toDisplayString } from './liveValueCodec';
 import {
   applyLivePresetProperties,
@@ -75,6 +75,7 @@ export function buildLiveDatabase(
   const { properties, titlePropertyId } = mapLiveTable(table, ref.dbId);
   applyLivePresetProperties(properties, ref, rows);
   promoteTagColumns(properties, rows);
+  growTagOptions(properties, rows, table.columns);
   return {
     id: formatLiveDatabaseId(ref),
     name: liveColumnStyle() === 'exact' ? table.name : humanizeName(table.name),
