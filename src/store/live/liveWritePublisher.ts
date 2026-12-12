@@ -27,9 +27,8 @@
 import type { ChangeEvent } from '../../component/types';
 import { emitLiveWriteNotice } from './liveNotice';
 import { NO_PRIMARY_KEY } from './liveRowIdentity';
-import { liveInsertRejection } from './liveRowInsert';
+import { emptyInsertData, liveInsertRejection } from './liveRowInsert';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
-import { mapLiveTable } from './liveSchemaMapper';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
 import { drainLiveCells, encodeLiveCellData, type LiveCellEntry } from './liveCellWrites';
 import { checkLiveRowCount, liveWriteFilter, postLiveDdl, writeLiveTableOp } from './liveWriteClient';
@@ -182,9 +181,7 @@ export class LiveWritePublisher {
   ): Record<string, unknown> {
     const data = encodeLiveCellData(this.deps.mount.dbId, table, entry.values);
     delete data._id; // mongo pk cannot be set on insert (server strips it anyway)
-    if (Object.keys(data).length === 0) {
-      data[mapLiveTable(table, this.deps.mount.dbId).titlePropertyId] = ''; // never send an empty insert
-    }
+    if (!Object.keys(data).length) return emptyInsertData(table);
     return data;
   }
 

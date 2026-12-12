@@ -21,6 +21,8 @@ import { DataSourceIndicator } from './MountSourceBadge';
 import { TemplatesDropdown } from './TemplatesDropdown';
 import { useTemplatesController } from './templatesContext';
 import { useCanCreateRecords } from '../../hooks/useHostAdapters';
+import { LiveNewButton } from '../views/table/LiveNewRowDialog';
+import { parseLiveDatabaseId } from '../../store/live/liveTypes';
 import { liveWindowRegistry } from '../../store/live/liveWindowRegistry';
 import { cn } from '../../utils/cn';
 import type { Filter as FilterType, Sort } from '../../types/database';
@@ -96,6 +98,7 @@ export function TopBarActions({
   const isWindowed = () => !!liveWindowRegistry.get(databaseId);
   const windowed = useSyncExternalStore(liveWindowRegistry.subscribe, isWindowed, isWindowed);
   const canCreate = useCanCreateRecords() && !windowed;
+  const mount = databaseId ? parseLiveDatabaseId(databaseId) : null;
   const defaultTemplateId = templates?.list.find((t) => t.isDefault)?.id;
   const handlePrimaryNew = () => {
     if (templates && defaultTemplateId) templates.onCreateFrom(defaultTemplateId);
@@ -153,7 +156,13 @@ export function TopBarActions({
         </>
       )}
       {canCreate && <div className={cn("odb-topbar-divider w-px h-5 bg-surface-muted mx-1")} />}
-      {canCreate && (templates ? (
+      {canCreate && mount && (
+        <LiveNewButton key={databaseId} mount={mount}
+          className="odb-topbar-new flex items-center gap-1.5 px-3 py-1.5 bg-accent text-ink-inverse text-sm font-medium rounded-lg hover:bg-hover-accent transition-colors shadow-sm">
+          <Plus className="w-3.5 h-3.5" /> New
+        </LiveNewButton>
+      )}
+      {canCreate && !mount && (templates ? (
         <div className={cn("odb-topbar-new relative")}>
           {/* One seamless split control: shared rounded surface, equal-height
               segments (items-stretch), inset divider — no see-through gap. */}

@@ -4,13 +4,14 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { AdapterContext } from "../../../component/adapterContext";
 import type { NotionState } from "../../../component/types";
-import { useStoreApi } from "../../../store/dbms/hardcoded/useDatabaseStore";
+import { useDatabaseStore, useStoreApi } from "../../../store/dbms/hardcoded/useDatabaseStore";
 import { getLiveSchema } from "../../../store/live/liveMountClient";
 import {
-  liveInsertColumns, liveInsertRejection, liveInsertRequiresValue, liveInsertValue,
+  emptyInsertData, liveInsertColumns, liveInsertData, publishConfirmedInsert, liveInsertValue, requiredOnInsert,
 } from "../../../store/live/liveRowInsert";
+import { NewRowForm } from "../windowed/WindowedNewRow";
 import { buildLivePage } from "../../../store/live/liveStateBuilder";
-import { type LiveColumnSchema, type LiveMountRef, type LiveRowsResponse, type LiveTableSchema } from "../../../store/live/liveTypes";
+import { formatLiveDatabaseId, type LiveColumnSchema, type LiveMountRef, type LiveRowsResponse, type LiveTableSchema } from "../../../store/live/liveTypes";
 import { writeLiveTableOp } from "../../../store/live/liveWriteClient";
 import type { DatabaseSchema, PropertyValue } from "../../../types/database";
 
@@ -21,8 +22,7 @@ interface Props {
   onClose: () => void;
 }
 
-function RowField({ column, initial }: { column: LiveColumnSchema; initial: PropertyValue }) {
-  const required = liveInsertRequiresValue(column);
+function RowField({ column, initial, required }: { column: LiveColumnSchema; required: boolean; initial: PropertyValue }) {
   const options = column.normalized_type === "boolean" ? ["true", "false"] : column.enum_values;
   const attributes = {
     name: column.name, required,
@@ -45,19 +45,34 @@ function RowField({ column, initial }: { column: LiveColumnSchema; initial: Prop
   );
 }
 
-export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
+type Target = Pick<Props, "database" | "mount">;
+
+function usePublishRow({ database, mount }: Target) {
   const storeApi = useStoreApi();
   const adapter = useContext(AdapterContext) as {
     loadState(): Promise<NotionState>;
     loadFreshState?(): Promise<NotionState>;
   } | null;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const submitting = useRef(false);
+  return async (table: LiveTableSchema, body: unknown, pagesBeforeInsert: NotionState["pages"]) => {
+    const row = (body as LiveRowsResponse | null)?.rows?.[0];
+    if (row && table.primary_key.length && table.primary_key.every(key => (row[key] ?? (key === "_id" ? row.id : null)) != null)) {
+      const page = buildLivePage(row, table, database, mount);
+      storeApi.setState(current => ({ pages: { ...current.pages, [page.id]: page } }));
+      return;
+    }
+    if (!adapter) throw new Error("Missing row identity.");
+    const fresh = await (adapter.loadFreshState?.() ?? adapter.loadState());
+    // A reload can race with local cell edits or deletes, so merge only newly discovered rows.
+    storeApi.setState(current => {
+      const added = Object.fromEntries(Object.entries(fresh.pages).filter(([id]) =>
+        !pagesBeforeInsert[id] && !current.pages[id]));
+      return { pages: { ...current.pages, ...added } };
+    });
+  };
+}
+
+function useInsertSchema(mount: LiveMountRef, setError: (message: string) => void) {
   const [schema, setSchema] = useState<{ table: LiveTableSchema; engine: string }>();
-  const [saving, setSaving] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     let active = true;
     getLiveSchema(mount.dbId).then(result => {
@@ -69,9 +84,97 @@ export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
       if (active) setError("Could not read the table columns. Reopen the table and try again.");
     });
     return () => { active = false; };
-  }, [mount.dbId, mount.table]);
+  }, [mount.dbId, mount.table, setError]);
 
+  return schema;
+}
+
+function useRowInsert(target: Target) {
+  const storeApi = useStoreApi();
+  const publish = usePublishRow(target);
+  const { mount } = target;
+  const submitting = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState("");
+  const schema = useInsertSchema(mount, setError);
+
+  async function save(table: LiveTableSchema, data: Record<string, unknown>) {
+    if (submitting.current || uncertain) return false;
+    const pages = storeApi.getState().pages;
+    submitting.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await writeLiveTableOp(mount.dbId, table.name, {
+        op: "insert", data, idempotencyKey: crypto.randomUUID(),
+      });
+      const message = await publishConfirmedInsert(table.name, result, body => publish(table, body, pages));
+      if (message) {
+        setUncertain(result.status === 0 || result.status >= 500);
+        setError(message);
+      }
+      return !message;
+    } catch {
+      setUncertain(true);
+      setError("Refresh the table to check the row before trying again.");
+      return false;
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  }
+  return { schema, saving, uncertain, submitting, error, setError, save };
+}
+
+interface ButtonProps {
+  mount: LiveMountRef;
+  className: string;
+  children: React.ReactNode;
+  above?: boolean;
+}
+
+export function LiveNewButton(props: ButtonProps) {
+  const database = useDatabaseStore(state => state.databases[formatLiveDatabaseId(props.mount)]);
+  return database && !database.readOnly ? <LiveButtonContent {...props} database={database} /> : null;
+}
+
+function LiveButtonContent({ className, children, above, ...target }: Target & ButtonProps) {
+  const { schema, saving, uncertain, error, setError, save } = useRowInsert(target);
+  const [asking, setAsking] = useState(false);
+  const table = schema?.table;
+  const required = table ? requiredOnInsert(table) : [];
+  async function insert(values: Readonly<Record<string, string>> = {}) {
+    if (!table) return false;
+    try {
+      return await save(table, liveInsertData(table, values));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      return false;
+    }
+  }
+  const close = () => { setAsking(false); if (!uncertain) setError(""); };
+  return (
+    <div className={above ? "relative" : "odb-topbar-new relative"}>
+      <button type="button" className={className} disabled={!table || saving || uncertain}
+        onClick={() => { if (asking) close(); else if (required.length) setAsking(true); else void insert(); }}>{children}</button>
+      {(asking || error) && (
+        <div className={`absolute ${above ? "bottom-full left-0" : "top-full right-0"} z-50 w-72 rounded-lg border border-line bg-surface-primary p-3 text-sm shadow-lg`}>
+          {asking && <NewRowForm required={required} insert={insert} busy={saving || uncertain} close={close} />}
+          {error && <p role="alert">{error}</p>}
+          {error && !asking && table && !uncertain && <button type="button" onClick={close}>Dismiss</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { schema, submitting, saving, uncertain, error, setError, save } = useRowInsert({ database, mount });
+  useEffect(() => { dialog.current?.showModal(); }, []);
   const columns = schema ? liveInsertColumns(schema.table) : [];
+  const required = new Set(schema ? requiredOnInsert(schema.table) : []);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!schema || submitting.current || uncertain) return;
@@ -82,7 +185,7 @@ export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
       data = Object.fromEntries(columns.flatMap(column => {
         const text = String(fields.get(column.name) ?? "");
         if (!text.trim()) {
-          if (liveInsertRequiresValue(column)) throw new Error(`Enter a value for ${column.name}.`);
+          if (required.has(column)) throw new Error(`Enter a value for ${column.name}.`);
           return [];
         }
         return [[column.name, liveInsertValue(column, text)]];
@@ -92,48 +195,9 @@ export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
       return;
     }
     if (Object.keys(data).length === 0 && engine !== "mongodb") {
-      const nullable = columns.find(column => column.nullable && column.default == null);
-      if (nullable) data[nullable.name] = null;
+      data = emptyInsertData(table);
     }
-    const pagesBeforeInsert = storeApi.getState().pages;
-    submitting.current = true;
-    setSaving(true);
-    setError("");
-    try {
-      const result = await writeLiveTableOp(mount.dbId, table.name, {
-        op: "insert", data, idempotencyKey: crypto.randomUUID(),
-      });
-      if (result.status < 200 || result.status >= 300) {
-        setUncertain(result.status === 0 || result.status >= 500);
-        setError(result.status === 0 || result.status >= 500
-          ? "The database did not confirm the save. Close this form and refresh the table before trying again."
-          : liveInsertRejection(table.name, result.body));
-        return;
-      }
-      const row = (result.body as LiveRowsResponse | null)?.rows?.[0];
-      if (row && table.primary_key.length && table.primary_key.every(key => (row[key] ?? (key === "_id" ? row.id : null)) != null)) {
-        const page = buildLivePage(row, table, database, mount);
-        storeApi.setState(current => ({ pages: { ...current.pages, [page.id]: page } }));
-      } else if (adapter) {
-        try {
-          const fresh = await (adapter.loadFreshState?.() ?? adapter.loadState());
-          // A reload can race with local cell edits or deletes, so merge only newly discovered rows.
-          storeApi.setState(current => {
-            const added = Object.fromEntries(Object.entries(fresh.pages).filter(([id]) =>
-              !pagesBeforeInsert[id] && !current.pages[id]));
-            return { pages: { ...current.pages, ...added } };
-          });
-        } catch {
-          setUncertain(true);
-          setError("The row was saved. Close this form and refresh the table to see it.");
-          return;
-        }
-      }
-      onClose();
-    } finally {
-      submitting.current = false;
-      setSaving(false);
-    }
+    if (await save(table, data)) onClose();
   }
 
   return (
@@ -143,9 +207,9 @@ export function LiveNewRowDialog({ database, mount, preset, onClose }: Props) {
       <form onSubmit={submit} className="space-y-3">
         <h2 id="live-new-row-heading" className="font-semibold">New row in {mount.table}</h2>
         {!schema && !error && <p>Loading table columns…</p>}
-        {columns.some(liveInsertRequiresValue) && <p>Fill in the required fields to add this row.</p>}
+        {required.size > 0 && <p>Fill in the required fields to add this row.</p>}
         <div className="max-h-[55vh] space-y-2 overflow-auto text-sm">
-          {columns.map(column => <RowField key={column.name} column={column} initial={preset[column.name]} />)}
+          {columns.map(column => <RowField key={column.name} column={column} required={required.has(column)} initial={preset[column.name]} />)}
         </div>
         {error && <p role="alert" className="text-sm">{error}</p>}
         <div className="flex justify-end gap-2">

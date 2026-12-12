@@ -12,7 +12,7 @@
 
 import React from 'react';
 import { EditingStatusBar } from '../windowed/WindowedStatusBar';
-import { LiveNewRowDialog } from './LiveNewRowDialog';
+import { LiveNewButton, LiveNewRowDialog } from './LiveNewRowDialog';
 import { useLiveNewRow } from './useLiveNewRow';
 import { PropertyConfigPanel } from '../../PropertyConfigPanel';
 import { FormulaEditorPanel } from '../../FormulaEditorPanel';
@@ -61,6 +61,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
   } = useTableViewState();
 
   const subItems = useSubItems();
+  const newRowClass = cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent");
   const liveNewRow = useLiveNewRow(database);
   const createRecord = useDefaultTemplateCreate(() => { if (database) addPage(database.id); });
 
@@ -221,10 +222,15 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
             )}
             {canCreate && <tr role="row">
               <td role="gridcell" colSpan={colCount} className={cn("p-0")}>
-                <button onClick={() => liveNewRow.add({}, createRecord)}
-                  className={cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent")}>
-                  <Plus className={cn("w-4 h-4")} /> New
-                </button>
+                {liveNewRow.mount ? (
+                  <LiveNewButton key={database.id} mount={liveNewRow.mount} above className={newRowClass}>
+                    <Plus className="w-4 h-4" /> New
+                  </LiveNewButton>
+                ) : (
+                  <button onClick={createRecord} className={newRowClass}>
+                    <Plus className="w-4 h-4" /> New
+                  </button>
+                )}
               </td>
             </tr>}
           </tbody>

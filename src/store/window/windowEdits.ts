@@ -10,8 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { pickTitleColumn } from '../live/liveSchemaMapper';
-import { liveInsertValue } from '../live/liveRowInsert';
+import { convert, liveInsertData, requiredOnInsert } from '../live/liveRowInsert';
 import type { LiveColumnSchema, LiveRowsResponse, LiveTableSchema } from '../live/liveTypes';
 import { checkLiveRowCount, livePkFilter, type LiveWriteResult } from '../live/liveWriteClient';
 import type { WindowCellTagKind, WindowCellValue, WindowColumn } from './windowQuery';
@@ -46,19 +45,6 @@ interface Edit {
   column: string;
   text: string;
   tag?: WindowCellTagKind;
-}
-
-function convert(column: LiveColumnSchema, text: string): WindowCellValue {
-  if (text === '' && column.nullable) return null;
-  const type = column.normalized_type;
-  if ((type === 'boolean' && !['true', 'false'].includes(text))
-    || (type !== 'text' && !text.trim())
-    || ((type === 'date' || type === 'datetime') && !Number.isFinite(Date.parse(text)))) {
-    throw new Error(`Enter a valid ${type} value for ${column.name}.`);
-  }
-  const value = liveInsertValue(column, text);
-  if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') return value;
-  throw new Error('Unsupported cell value.');
 }
 
 function checkStatus({ status, body }: LiveWriteResult) {
@@ -132,30 +118,13 @@ export class WindowEdits {
     this.onChange();
   }
 
-  // Caveat: the schema does not say which keys the engine generates. A lone integer
-  // key is taken as generated (SQLite rowid, serial, identity); one that is not is
-  // refused by the engine on insert and the message shows. A NOT NULL column filled
-  // by a trigger is asked for needlessly.
   get requiredOnInsert(): readonly LiveColumnSchema[] {
-    const key = this.primaryKey;
-    return this.table.columns.filter(column => {
-      if (column.default !== null) return false;
-      if (!key.includes(column.name)) return !column.nullable;
-      return key.length > 1 || !['integer', 'bigint'].includes(column.normalized_type);
-    });
+    return requiredOnInsert(this.table);
   }
 
   insert(texts: Readonly<Record<string, string>> = {}) {
-    const required = this.requiredOnInsert;
-    // The classic publisher uses the title column when the new page has no values.
-    if (!required.length) return this.writeRow({ op: 'insert', data: { [pickTitleColumn(this.table)]: '' } });
     try {
-      const data: Record<string, WindowCellValue> = {};
-      for (const column of required) {
-        const text = texts[column.name] ?? '';
-        if (!text) throw new Error(`Enter a value for ${column.name}.`);
-        data[column.name] = convert(column, text);
-      }
+      const data = liveInsertData(this.table, texts);
       return this.writeRow({ op: 'insert', data });
     } catch (error) {
       this.message = error instanceof Error ? error.message : String(error);
