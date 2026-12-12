@@ -24,6 +24,8 @@ import {
 } from './gridKeyboard';
 import { planClear } from './gridClipboard';
 import { applyCellWrites } from './useGridClipboard';
+import { useSubItems } from './subItemsContext';
+import { canEditRow } from './rowLock';
 
 /** How many rows PageUp/PageDown jump (roughly one virtualized viewport). */
 const PAGE_STEP = 10;
@@ -86,6 +88,7 @@ export function useTableKeyboard(deps: KeyboardDeps) {
     selectionAnchor, setSelectionAnchor, selectionRange,
   } = deps;
   const storeApi = useStoreApi();
+  const subItems = useSubItems();
 
   return useCallback((e: React.KeyboardEvent) => {
     if (!database || visibleProps.length === 0) return;
@@ -198,12 +201,17 @@ export function useTableKeyboard(deps: KeyboardDeps) {
         // Claim it so Backspace/Delete clears the cells — not the host editor
         // deleting the whole database block.
         own();
-        if (selectionRange) applyCellWrites(storeApi, planClear(selectionRange, displayedPages, visibleProps));
+        if (selectionRange) {
+          const writes = planClear(selectionRange, displayedPages, visibleProps)
+            .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
+          applyCellWrites(storeApi, writes);
+        }
         break;
       default: {
         const type = database.properties[focusedCell.propId]?.type ?? '';
         const seed = e.nativeEvent.isComposing ? null : typeToEditSeed(e, type);
         if (seed !== null) {
+          if (!canEditRow(focusedCell.pageId, subItems?.isRowLocked)) break;
           own();
           setEditingCell({ ...focusedCell, seed });
         }
@@ -214,5 +222,6 @@ export function useTableKeyboard(deps: KeyboardDeps) {
     displayedPages, visibleProps, database, tableRef,
     onActivateCell, onExitGrid, storeApi, scrollToIndex, onRowMenu, onOpenPage,
     selectionAnchor, setSelectionAnchor, selectionRange,
+    subItems,
   ]);
 }

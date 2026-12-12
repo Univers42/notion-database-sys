@@ -15,6 +15,8 @@ import type { DatabaseStoreApi } from '../../../store/dbms/hardcoded/useDatabase
 import type { Page, SchemaProperty } from '../../../types/database';
 import type { CellCoord, CellRange } from './gridKeyboard';
 import { copyRange, parseTsv, planClear, planPaste, type CellWrite } from './gridClipboard';
+import { useSubItems } from './subItemsContext';
+import { canEditRow } from './rowLock';
 
 const CLIPBOARD_KEYS = new Set(['c', 'x', 'v']);
 
@@ -51,6 +53,7 @@ export function applyCellWrites(storeApi: DatabaseStoreApi, writes: CellWrite[])
  *  browser menu while the grid has focus still reaches nothing. */
 export function useGridClipboard(deps: GridClipboardDeps) {
   const { editingCell, focusedCell, selectionRange, displayedPages, visibleProps, storeApi } = deps;
+  const subItems = useSubItems();
   const sinkRef = useRef<HTMLTextAreaElement>(null);
 
   const onCopy = useCallback((e: React.ClipboardEvent) => {
@@ -65,8 +68,10 @@ export function useGridClipboard(deps: GridClipboardDeps) {
     const range = clipboardRange(e, editingCell, selectionRange, sinkRef.current);
     if (!range) return;
     onCopy(e);
-    applyCellWrites(storeApi, planClear(range, displayedPages, visibleProps));
-  }, [editingCell, selectionRange, displayedPages, visibleProps, onCopy, storeApi]);
+    const writes = planClear(range, displayedPages, visibleProps)
+      .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
+    applyCellWrites(storeApi, writes);
+  }, [editingCell, selectionRange, displayedPages, visibleProps, onCopy, storeApi, subItems]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const range = clipboardRange(e, editingCell, selectionRange, sinkRef.current);
@@ -74,8 +79,12 @@ export function useGridClipboard(deps: GridClipboardDeps) {
     e.preventDefault();
     e.stopPropagation();
     const text = e.clipboardData.getData('text/plain');
-    if (text) applyCellWrites(storeApi, planPaste(parseTsv(text), range, displayedPages, visibleProps));
-  }, [editingCell, selectionRange, displayedPages, visibleProps, storeApi]);
+    if (text) {
+      const writes = planPaste(parseTsv(text), range, displayedPages, visibleProps)
+        .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
+      applyCellWrites(storeApi, writes);
+    }
+  }, [editingCell, selectionRange, displayedPages, visibleProps, storeApi, subItems]);
 
   // Shift is allowed on V only: Ctrl+Shift+V is "paste as plain text".
   const onKeyDownCapture = useCallback((e: React.KeyboardEvent<HTMLElement>) => {

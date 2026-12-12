@@ -93,6 +93,8 @@ export interface ObjectDatabaseSubItemRow {
  * one.
  */
 export interface ObjectDatabaseSubItemsController {
+  /** Optional host predicate for rows that must remain read-only and unmovable. */
+  isRowLocked?: (pageId: string) => boolean;
   /** Fetch a record row's sub-items (the component calls this on first expand). */
   fetchRows: (recordId: string) => Promise<ObjectDatabaseSubItemRow[]>;
   /** Open a sub-item as a page. */

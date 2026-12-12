@@ -27,6 +27,7 @@ import { formatCellValue } from '../../../utils/format';
 import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { useSubItems } from './subItemsContext';
 import { cn } from '../../../utils/cn';
+import { canCreateSubItem } from './rowLock';
 
 interface SubItemRowsProps {
   recordId: string;
@@ -56,6 +57,7 @@ export function SubItemRows(props: Readonly<SubItemRowsProps>) {
   const sub = useSubItems();
   const pages = useDatabaseStore((s) => s.pages);
   if (!sub) return null;
+  if (!canCreateSubItem(recordId, sub.isRowLocked)) return null;
 
   const { rows, loading } = sub.rowsFor(recordId);
   // The indent/connector anchors on the title column when it's visible, else the

@@ -15,6 +15,8 @@ import { createPortal } from 'react-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { ExternalLink, Copy, Trash2 } from 'lucide-react';
 import { cn } from '../../../utils/cn';
+import { useSubItems } from './subItemsContext';
+import { rowMenuItems } from './rowLock';
 
 interface TableRowContextMenuProps {
   rowMenu: { pageId: string; x: number; y: number };
@@ -34,6 +36,10 @@ const ITEM = 'flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer w-full 
 export function TableRowContextMenu({
   rowMenu, onClose, openPage, duplicatePage, deletePage, returnFocusRef,
 }: Readonly<TableRowContextMenuProps>) {
+  const subItems = useSubItems();
+  const items = rowMenuItems(rowMenu.pageId, subItems?.isRowLocked);
+  const canDuplicate = items.includes('Duplicate');
+  const canDelete = items.includes('Delete');
   return (
     <DropdownMenu.Root open modal={false} onOpenChange={open => { if (!open) onClose(); }}>
       {/* Anchor and menu are portaled: host pages size-contain, trapping
@@ -52,15 +58,15 @@ export function TableRowContextMenu({
             className={cn(`${ITEM} data-[highlighted]:bg-hover-surface`)}>
             <ExternalLink className={cn('w-4 h-4 text-ink-muted')} /> Open page
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => duplicatePage(rowMenu.pageId)}
+          {canDuplicate && <DropdownMenu.Item onSelect={() => duplicatePage(rowMenu.pageId)}
             className={cn(`${ITEM} data-[highlighted]:bg-hover-surface`)}>
             <Copy className={cn('w-4 h-4 text-ink-muted')} /> Duplicate
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator className={cn('h-px bg-surface-tertiary my-1')} />
-          <DropdownMenu.Item onSelect={() => deletePage(rowMenu.pageId)}
+          </DropdownMenu.Item>}
+          {canDelete && <DropdownMenu.Separator className={cn('h-px bg-surface-tertiary my-1')} />}
+          {canDelete && <DropdownMenu.Item onSelect={() => deletePage(rowMenu.pageId)}
             className={cn(`${ITEM} text-danger-text data-[highlighted]:bg-hover-danger`)}>
             <Trash2 className={cn('w-4 h-4')} /> Delete
-          </DropdownMenu.Item>
+          </DropdownMenu.Item>}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

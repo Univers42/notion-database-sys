@@ -21,6 +21,7 @@ import { GripHandleIcon } from '../../ui/Icons';
 import { cn } from '../../../utils/cn';
 import { cellDomId } from './gridKeyboard';
 import { rowDropZone, type RowDropZone } from '../../../lib/manualRowOrder';
+import { isRowLocked } from './rowLock';
 
 /** Props for the memoized table row component. */
 export interface MemoTableRowProps {
@@ -159,10 +160,11 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
 
   const storeApi = useStoreApi();
   const subItems = useSubItems();
+  const locked = isRowLocked(page.id, subItems?.isRowLocked);
   const expanded = subItems?.isExpanded(page.id) ?? false;
   const cellBorder = showVerticalLines ? 'border-r border-line' : '';
-  const canMove = subItems?.canMove(page.id) ?? false;
-  const firstCellPadding = showRowNumbers ? 'pl-3' : floatingLanePadding(Boolean(props.canReorder) || canMove, Boolean(subItems));
+  const canMove = locked ? false : (subItems?.canMove(page.id) ?? false);
+  const firstCellPadding = showRowNumbers ? 'pl-3' : floatingLanePadding((!locked && Boolean(props.canReorder)) || canMove, Boolean(subItems));
   const allowed = { edges: Boolean(props.dropEdges), nest: Boolean(props.dropNest) && canMove };
   const acceptsDrop = allowed.edges || allowed.nest;
   const zoneAt = (e: React.DragEvent<HTMLTableRowElement>): RowDropZone | null => {
@@ -170,7 +172,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
     return rowDropZone(e.clientY - box.top, box.height, allowed);
   };
   const controls = (
-    <RowControls pageId={page.id} canReorder={props.canReorder} canMove={canMove} subItems={subItems} expanded={expanded}
+    <RowControls pageId={page.id} canReorder={locked ? false : props.canReorder} canMove={canMove} subItems={subItems} expanded={expanded}
       floating={!showRowNumbers} onRowDragStart={props.onRowDragStart} onRowDragEnd={props.onRowDragEnd} />
   );
 
@@ -194,14 +196,14 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
       {visibleProps.map((prop, colIdx) => {
         const value = page.properties[prop.id];
         const isFocused = focusedPropId === prop.id;
-        const isEditing = editingPropId === prop.id;
+        const isEditing = !locked && editingPropId === prop.id;
         const inSelection = colIdx >= selectedColStart && colIdx <= selectedColEnd;
         const ring = focusRingClass(isFocused, fillRangePropId === prop.id || inSelection, isEditing);
 
         const cellProps: CellRendererProps = {
           prop, page, value, isEditing, editSeed: isEditing ? editSeed : undefined, wrapContent, databaseId,
-          onUpdate: onUpdateProperty, onStopEditing, onOpenPage,
-          onFormulaEdit, onPropertyConfig, tableRef, storeApi,
+          onUpdate: locked ? () => undefined : onUpdateProperty, onStopEditing, onOpenPage,
+          onFormulaEdit: locked ? () => undefined : onFormulaEdit, onPropertyConfig, tableRef, storeApi,
         };
 
         let cellCursor: string | undefined;
@@ -223,8 +225,8 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
             }}
             onMouseDown={e => { if (e.button === 0) onCellMouseDown(page.id, prop.id, e.shiftKey); }}
             onMouseEnter={() => onCellMouseEnter(page.id, prop.id)}
-            onClick={e => onCellClick(page.id, prop.id, prop.type, value, e.shiftKey)}
-            onDoubleClick={() => onCellDoubleClick(page.id, prop.id, prop.type)}>
+            onClick={e => { if (!locked) onCellClick(page.id, prop.id, prop.type, value, e.shiftKey); }}
+            onDoubleClick={() => { if (!locked) onCellDoubleClick(page.id, prop.id, prop.type); }}>
             {/* A wide table scrolls most columns out of view, yet every repaint
                 still recorded their cells: a column resize dropped 1 frame in 4
                 (31/118 > 16.7 ms on live). Skipping offscreen contents: 3/118.
@@ -235,7 +237,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
               {renderCellContent(cellProps)}
             </div>
             {colIdx === 0 && !showRowNumbers && !isEditing && controls}
-            {isFocused && !isEditing && (
+            {isFocused && !isEditing && !locked && (
               <button type="button" className={cn("absolute w-[7px] h-[7px] bg-emerald border border-surface-primary rounded-[1px] z-20 p-0 appearance-none outline-none")}
                 style={{ bottom: -3, right: -3, cursor: CURSORS.crosshair }}
                 tabIndex={-1}

@@ -25,11 +25,14 @@ import { useViewPager, resolvePageSize } from '../../../hooks/useViewPager';
 import { useTableVirtualizer } from './useTableVirtualizer';
 import { layoutGroupRows, type GroupData } from './groupRowsLayout';
 import { useCanCreateRecords } from '../../../hooks/useHostAdapters';
+import { useSubItems } from './subItemsContext';
+import { canEditRow } from './rowLock';
 
 const NO_GROUPS: readonly GroupData[] = [];
 
 /** Encapsulates all state, memos, and callbacks for the TableView component. */
 export function useTableViewState() {
+  const subItems = useSubItems();
   const activeViewId = useActiveViewId();
   const views = useDatabaseStore(s => s.views);
   const databases = useDatabaseStore(s => s.databases);
@@ -151,7 +154,7 @@ export function useTableViewState() {
   // Reads the page from the store, not the rendered rows: depending on the row
   // array re-created every cell handler per edit and re-rendered all rows.
   const activateCell = useCallback((cell: CellCoord) => {
-    if (!database) return;
+    if (!database || !canEditRow(cell.pageId, subItems?.isRowLocked)) return;
     const prop = database.properties[cell.propId];
     if (!prop) return;
     switch (resolveCellActivation(prop.type)) {
@@ -169,7 +172,7 @@ export function useTableViewState() {
       case 'edit': setEditingCell(cell); break;
       case 'readonly': break;
     }
-  }, [database, storeApi]);
+  }, [database, storeApi, subItems]);
 
   const lastClickRef = useRef<{ pageId: string; propId: string; time: number } | null>(null);
 
@@ -177,6 +180,7 @@ export function useTableViewState() {
   // checkbox is the one exception that toggles on a single click. Editing starts
   // on Enter / double-click (see handleCellDoubleClick) / — never a single click.
   const handleCellClick = useCallback((pageId: string, propId: string, type: string, currentValue: PropertyValue, shiftKey = false) => {
+    if (!canEditRow(pageId, subItems?.isRowLocked)) return;
     if (shiftKey) return; // mousedown already extended the selection
     setSelectionAnchor(null);
     const now = Date.now();
@@ -190,7 +194,7 @@ export function useTableViewState() {
     }
     setFocusedCell({ pageId, propId });
     if (type === 'checkbox') storeApi.getState().updatePageProperty(pageId, propId, !currentValue);
-  }, [activateCell, storeApi]);
+  }, [activateCell, storeApi, subItems]);
   // Selection by mouse: press on a cell, drag across others (or Shift+press)
   // to span a range. The press never starts on the cell being edited.
   const handleCellMouseDown = useCallback((pageId: string, propId: string, shiftKey: boolean) => {
@@ -216,13 +220,15 @@ export function useTableViewState() {
     return () => document.removeEventListener('mouseup', endDrag);
   }, []);
   const handleCellDoubleClick = useCallback((pageId: string, propId: string, type: string) => {
+    if (!canEditRow(pageId, subItems?.isRowLocked)) return;
     setFocusedCell({ pageId, propId });
     if (type === 'checkbox') return; // the first click already toggled it
     activateCell({ pageId, propId });
-  }, [activateCell]);
+  }, [activateCell, subItems]);
   const handleUpdateProperty = useCallback((pageId: string, propId: string, value: PropertyValue) => {
+    if (!canEditRow(pageId, subItems?.isRowLocked)) return;
     storeApi.getState().updatePageProperty(pageId, propId, value);
-  }, [storeApi]);
+  }, [storeApi, subItems]);
 
   // Entering the grid: remember where focus came from (for Escape-to-return) and,
   // for a keyboard tab-in (no pointer), pre-select the first cell so arrows work

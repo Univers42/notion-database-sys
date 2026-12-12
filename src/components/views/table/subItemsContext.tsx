@@ -19,8 +19,10 @@
 
 import React from 'react';
 import type { ObjectDatabaseSubItemRow, ObjectDatabaseSubItemsController } from '../../../component/types';
+import { canCreateSubItem, isRowLocked } from './rowLock';
 
 interface SubItemsContextValue {
+  isRowLocked?: (recordId: string) => boolean;
   isExpanded: (recordId: string) => boolean;
   toggle: (recordId: string) => void;
   rowsFor: (recordId: string) => { rows: ObjectDatabaseSubItemRow[]; loading: boolean };
@@ -63,7 +65,7 @@ export function SubItemsProvider({
   }, [controller, bump]);
 
   const create = React.useCallback(async (recordId: string) => {
-    if (!controller) return;
+    if (!controller || !canCreateSubItem(recordId, controller.isRowLocked)) return;
     await controller.createRow(recordId).catch(() => undefined);
     const rows = await controller.fetchRows(recordId).catch(() => rowsRef.current.get(recordId) ?? []);
     rowsRef.current.set(recordId, rows);
@@ -74,7 +76,8 @@ export function SubItemsProvider({
   // cached list is dropped and the expanded ones refetch; the new parent opens
   // so the row is seen where it landed. The host says why a move was refused.
   const move = React.useCallback(async (rowId: string, toParentId: string | null) => {
-    if (!controller?.moveRow) return;
+    if (!controller?.moveRow || isRowLocked(rowId, controller.isRowLocked)) return;
+    if (toParentId !== null && isRowLocked(toParentId, controller.isRowLocked)) return;
     const moved = await controller.moveRow(rowId, toParentId).then(() => true, () => false);
     if (!moved) return;
     rowsRef.current.clear();
@@ -91,8 +94,10 @@ export function SubItemsProvider({
     // the ref-held row cache mutates; refs avoid re-fetch races.
     void version;
     return {
+      isRowLocked: controller.isRowLocked,
       isExpanded: (id) => expanded.has(id),
       toggle: (id) => setExpanded((prev) => {
+        if (isRowLocked(id, controller.isRowLocked)) return prev;
         const next = new Set(prev);
         if (next.has(id)) next.delete(id);
         else { next.add(id); void ensureLoaded(id); }
@@ -101,7 +106,8 @@ export function SubItemsProvider({
       rowsFor: (id) => ({ rows: rowsRef.current.get(id) ?? [], loading: loadingRef.current.has(id) }),
       open: (subItemId) => controller.openRow(subItemId),
       create: (id) => { void create(id); },
-      canMove: (id) => Boolean(controller.moveRow) && (controller.canMoveRow?.(id) ?? true),
+      canMove: (id) => !isRowLocked(id, controller.isRowLocked)
+        && Boolean(controller.moveRow) && (controller.canMoveRow?.(id) ?? true),
       move: (id, to) => { void move(id, to); },
     };
   }, [controller, expanded, version, ensureLoaded, create, move]);
