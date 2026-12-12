@@ -222,7 +222,7 @@ export function TopBar({
               return databaseRules(storeApi.getState(), database.id).length;
             })()}
             showExtraActions={showExtraActions} setShowExtraActions={setShowExtraActions}
-            showTemplates={showTemplates} setShowTemplates={setShowTemplates} databaseName={database.name}
+            showTemplates={showTemplates} setShowTemplates={setShowTemplates} databaseName={database.name} databaseId={database.id}
             onNewPage={() => { const id = addPage(database.id); store.openPage(id); }}
             locked={viewLocked} settingsLocked={viewLocked && areLocksManagedByHost(database)}
           />

@@ -132,9 +132,36 @@ export class WindowEdits {
     this.onChange();
   }
 
-  insert() {
+  // Caveat: the schema does not say which keys the engine generates. A lone integer
+  // key is taken as generated (SQLite rowid, serial, identity); one that is not is
+  // refused by the engine on insert and the message shows. A NOT NULL column filled
+  // by a trigger is asked for needlessly.
+  get requiredOnInsert(): readonly LiveColumnSchema[] {
+    const key = this.primaryKey;
+    return this.table.columns.filter(column => {
+      if (column.default !== null) return false;
+      if (!key.includes(column.name)) return !column.nullable;
+      return key.length > 1 || !['integer', 'bigint'].includes(column.normalized_type);
+    });
+  }
+
+  insert(texts: Readonly<Record<string, string>> = {}) {
+    const required = this.requiredOnInsert;
     // The classic publisher uses the title column when the new page has no values.
-    return this.writeRow({ op: 'insert', data: { [pickTitleColumn(this.table)]: '' } });
+    if (!required.length) return this.writeRow({ op: 'insert', data: { [pickTitleColumn(this.table)]: '' } });
+    try {
+      const data: Record<string, WindowCellValue> = {};
+      for (const column of required) {
+        const text = texts[column.name] ?? '';
+        if (!text) throw new Error(`Enter a value for ${column.name}.`);
+        data[column.name] = convert(column, text);
+      }
+      return this.writeRow({ op: 'insert', data });
+    } catch (error) {
+      this.message = error instanceof Error ? error.message : String(error);
+      this.onChange();
+      return Promise.resolve(false);
+    }
   }
 
   async remove(identity: readonly string[] | undefined) {
@@ -143,7 +170,7 @@ export class WindowEdits {
     return this.writeRow({ op: 'delete', identity });
   }
 
-  private async writeRow(action: { op: 'insert'; data: Record<string, string> }
+  private async writeRow(action: { op: 'insert'; data: Record<string, WindowCellValue> }
     | { op: 'delete'; identity: readonly string[] }) {
     if (this.writingRow || this.table.read_only || !this.primaryKey.length) return false;
     this.writingRow = true;

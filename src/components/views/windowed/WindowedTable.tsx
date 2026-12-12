@@ -21,6 +21,7 @@ import { visibleColumns, WindowedHeader } from './WindowedHeader';
 import { WindowedRows } from './WindowedRows';
 import { useOutsideChanges } from './useOutsideChanges';
 import { WindowedStatusBar } from './WindowedStatusBar';
+import { NewRow } from './WindowedNewRow';
 
 // A first-block failure still needs space for a readable retry control.
 const pending: readonly WindowColumn[] = [{ name: '', type: '' }];
@@ -38,11 +39,12 @@ function useRowActions(data: GridData, scroll: ReturnType<typeof useWindowedScro
     setIdentity(JSON.parse(key) as string[]);
   }, [edits]);
 
-  async function insert() {
-    if (!await edits?.insert()) return;
+  async function insert(values?: Readonly<Record<string, string>>) {
+    if (!await edits?.insert(values)) return false;
     // Caveat: rowid order normally appends. A sort can place the row anywhere and a filter can hide it.
     seekEnd.current = !sorted && !filtered;
     refresh(viewportEnd);
+    return true;
   }
 
   async function remove() {
@@ -76,12 +78,7 @@ function RowActions({ data, actions }: { data: GridData; actions: ReturnType<typ
       </div>
     );
   }
-  return (
-    <>
-      <button type="button" disabled={edits.busy} onClick={() => void insert()}>+ New</button>
-      {edits.rowAdded && <span role="status">Row added</span>}
-    </>
-  );
+  return <NewRow edits={edits} insert={insert} />;
 }
 
 function Grid({ id, data }: { id: string; data: GridData }) {

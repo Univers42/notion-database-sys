@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   Plus, Search, Filter, ArrowUpDown, Settings2,
   Maximize2, Zap, ChevronDown,
@@ -21,6 +21,7 @@ import { DataSourceIndicator } from './MountSourceBadge';
 import { TemplatesDropdown } from './TemplatesDropdown';
 import { useTemplatesController } from './templatesContext';
 import { useCanCreateRecords } from '../../hooks/useHostAdapters';
+import { liveWindowRegistry } from '../../store/live/liveWindowRegistry';
 import { cn } from '../../utils/cn';
 import type { Filter as FilterType, Sort } from '../../types/database';
 
@@ -58,6 +59,8 @@ export interface TopBarActionsProps {
   automationsBtnRef?: React.RefObject<HTMLButtonElement | null>;
   /** Local-rule count for the ⚡ pill (live mounts manage rules server-side → 0). */
   automationsCount: number;
+  /** A table read in windows adds its rows from the grid, which asks for the key. */
+  databaseId: string;
   showExtraActions: boolean;
   setShowExtraActions: (v: boolean) => void;
   showTemplates: boolean;
@@ -86,11 +89,12 @@ export function TopBarActions({
   showViewSettings, setShowViewSettings,
   onOpenAutomations, automationsBtnRef, automationsCount,
   showExtraActions, setShowExtraActions,
-  showTemplates, setShowTemplates, databaseName,
+  showTemplates, setShowTemplates, databaseName, databaseId,
   onNewPage, locked = false, settingsLocked = false,
 }: Readonly<TopBarActionsProps>) {
   const templates = useTemplatesController();
-  const canCreate = useCanCreateRecords();
+  const windowed = useSyncExternalStore(liveWindowRegistry.subscribe, () => !!liveWindowRegistry.get(databaseId));
+  const canCreate = useCanCreateRecords() && !windowed;
   const defaultTemplateId = templates?.list.find((t) => t.isDefault)?.id;
   const handlePrimaryNew = () => {
     if (templates && defaultTemplateId) templates.onCreateFrom(defaultTemplateId);
