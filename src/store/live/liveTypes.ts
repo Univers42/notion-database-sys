@@ -15,7 +15,7 @@
  * query-router. A live database id is `baas:<dbId>:<table>` (dbId = registered
  * mount uuid); a live page id appends the row's primary key —
  * `baas:<dbId>:<table>:<pk>` — where the pk segment MAY itself contain colons
- * (parse with a segment limit, join the remainder).
+ * (keep the entire suffix).
  *
  * Wire shapes mirror the backend contract verbatim:
  * - schema:  data-plane-core `schema.rs` (SchemaDescriptor) wrapped by the
@@ -128,11 +128,8 @@ export function formatLiveDatabaseId(ref: LiveMountRef): string {
 
 /** Parse `baas:<dbId>:<table>:<pk>` — the pk keeps any embedded colons. */
 export function parseLivePageId(id: string): LivePageRef | null {
-  const parts = id.split(':');
-  if (parts.length < 4 || parts[0] !== 'baas' || !parts[1] || !parts[2]) return null;
-  const pk = parts.slice(3).join(':');
-  if (!pk) return null;
-  return { dbId: parts[1], table: parts[2], pk };
+  const match = /^baas:([^:]+):([^:]+):([\s\S]+)$/.exec(id);
+  return match ? { dbId: match[1], table: match[2], pk: match[3] } : null;
 }
 
 /** Format a live page id for one row of a mounted table. */

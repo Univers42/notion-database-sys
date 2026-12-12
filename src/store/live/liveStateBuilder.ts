@@ -24,6 +24,7 @@
  */
 
 import type { DatabaseSchema, NotionState, Page, ViewConfig } from '../../component/types';
+import { encodeLiveKey, NO_PRIMARY_KEY } from './liveRowIdentity';
 import { humanizeName, liveColumnStyle, mapLiveTable } from './liveSchemaMapper';
 import { promoteTagColumns } from './liveTagColumns';
 import { decodeLiveValue, toDisplayString } from './liveValueCodec';
@@ -150,13 +151,13 @@ export function buildLivePage(
   ref: LiveMountRef,
   fallbackKey = '0',
 ): Page {
-  const pkColumns = table.primary_key.length > 0 ? table.primary_key : [];
+  const pkColumns = table.primary_key;
   // Mongo wire alias: the data plane surfaces `_id` as `id` (normalize_doc),
   // while the schema's primary_key still says `_id` — fall back per column.
   const pk = pkColumns.length > 0
-    ? pkColumns.map((column) => toDisplayString(
+    ? encodeLiveKey(pkColumns.map((column) => toDisplayString(
         row[column] ?? (column === '_id' ? row.id : undefined) ?? '',
-      )).join(':')
+      )))
     : toDisplayString(row.id ?? row._id ?? fallbackKey);
   const columnsByName = new Map(table.columns.map((column) => [column.name, column]));
   const properties: Record<string, unknown> = {};
@@ -203,6 +204,11 @@ export function buildLiveState(
     if (!included.has(table.name)) continue;
     const tableRef: LiveMountRef = { dbId: ref.dbId, table: table.name };
     const database = buildLiveDatabase(table, tableRef, rowsByTable[table.name] ?? []);
+    // The host checks every database for readOnly. Inert relation targets must not lock the mount.
+    if (table === primary && !table.primary_key.length && !database.readOnly) {
+      database.readOnly = true;
+      database.description = NO_PRIMARY_KEY;
+    }
     databases[database.id] = database;
     Object.assign(views, buildLiveViews(database));
     (rowsByTable[table.name] ?? []).forEach((row, index) => {

@@ -22,6 +22,8 @@
  * an event is change evidence, not a periodic guess).
  */
 
+import { encodeLiveKey } from './liveRowIdentity';
+
 export const LIVE_POLL_INTERVAL_MS = 15_000;
 
 export interface LivePollDeps {
@@ -68,9 +70,8 @@ export function isRequestRejected(error: unknown): boolean {
  *  is '' and natural-order drift flips the hash (false reloads). */
 export function hashLiveRows(rows: Record<string, unknown>[], pkColumns: string[]): string {
   const keyed = rows.map((row) => ({
-    pk: pkColumns
-      .map((column) => String(row[column] ?? (column === '_id' ? row.id : undefined) ?? ''))
-      .join(':'),
+    pk: encodeLiveKey(pkColumns
+      .map((column) => String(row[column] ?? (column === '_id' ? row.id : undefined) ?? ''))),
     json: JSON.stringify(row),
   }));
   keyed.sort((a, b) => (a.pk < b.pk ? -1 : a.pk > b.pk ? 1 : 0));

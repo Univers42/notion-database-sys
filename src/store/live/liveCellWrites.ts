@@ -19,7 +19,7 @@
  * then reverted the edit. A single cell edit is one UPDATE — it never needed
  * multi-op atomicity, and per-cell independent saves are the expected Notion-style
  * UX: one bad cell no longer rolls back the others.) Outcome discipline:
- * 2xx + affected≥1 → ok (entry removed); affected 0 → gone; 409 → conflict;
+ * 2xx + affected=1 → ok (entry removed); affected 0 → gone; 409 → conflict;
  * other 4xx → rejected — gone/conflict/rejected all reconcile through the
  * authoritative refetch (liveConflict) so the UI snaps to server truth; 5xx /
  * network → transient: kept, then row-scoped reconcile after the attempt cap.
@@ -29,10 +29,10 @@ import { mapLiveTable } from './liveSchemaMapper';
 import { encodeLiveValue } from './liveValueCodec';
 import { resolveLiveConflict } from './liveConflict';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
-import { livePkFilter, writeLiveTableOp } from './liveWriteClient';
+import { checkLiveRowCount, liveWriteFilter, writeLiveTableOp } from './liveWriteClient';
 import type { ChangeEvent } from '../../component/types';
 import { LIVE_MAX_ATTEMPTS, type LiveWriteEntry, type LiveWriteQueue } from './liveWriteQueue';
-import type { LiveRowsResponse, LiveTableSchema } from './liveTypes';
+import type { LiveTableSchema } from './liveTypes';
 
 export type LiveCellEntry = Extract<LiveWriteEntry, { kind: 'cell' }>;
 
@@ -96,8 +96,7 @@ async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): P
   if (result.status === 0 || result.status >= 500) return keepOrGiveUp(context, item);
   context.queue.remove([item.entry.id]);
   if (result.status >= 200 && result.status < 300) {
-    const body = result.body as LiveRowsResponse | null;
-    const affected = body?.affected_rows ?? body?.rowCount ?? 1;
+    const affected = checkLiveRowCount(item.entry.table, result.body);
     if (affected === 0) await reconcileLiveCell(context, item.entry, item.table, 'row vanished or not owned');
     return false;
   }
@@ -117,9 +116,11 @@ export async function drainLiveCells(
     const table = tables.get(entry.table);
     const data = table ? encodeLiveCellData(context.dbId, table, entry.data) : {};
     if (!table || Object.keys(data).length === 0) { context.queue.remove([entry.id]); continue; }
+    const filter = liveWriteFilter(table, entry.pk);
+    if (!filter) { context.queue.remove([entry.id]); continue; }
     noteLiveOwnWrite(context.dbId, entry.table, entry.pk); // realtime echo guard
     ready.push({ entry, table, op: {
-      op: 'update', resource: entry.table, filter: livePkFilter(table, entry.pk), data, idempotencyKey: entry.id,
+      op: 'update', resource: entry.table, filter, data, idempotencyKey: entry.id,
     } });
   }
   // Every engine: one single-op UPDATE per cell (sendCellSingle strips the

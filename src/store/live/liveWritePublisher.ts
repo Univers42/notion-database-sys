@@ -26,12 +26,13 @@
 
 import type { ChangeEvent } from '../../component/types';
 import { emitLiveWriteNotice } from './liveNotice';
+import { NO_PRIMARY_KEY } from './liveRowIdentity';
 import { liveInsertRejection } from './liveRowInsert';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
 import { mapLiveTable } from './liveSchemaMapper';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
 import { drainLiveCells, encodeLiveCellData, type LiveCellEntry } from './liveCellWrites';
-import { livePkFilter, postLiveDdl, writeLiveTableOp } from './liveWriteClient';
+import { checkLiveRowCount, liveWriteFilter, postLiveDdl, writeLiveTableOp } from './liveWriteClient';
 import { LIVE_MAX_ATTEMPTS, type LiveWriteEntry, type LiveWriteQueue } from './liveWriteQueue';
 import type { LiveMountRef, LiveRowsResponse, LiveSchemaResponse, LiveTableSchema } from './liveTypes';
 
@@ -124,15 +125,23 @@ export class LiveWritePublisher {
     table: LiveTableSchema | undefined,
   ): Promise<boolean> {
     if (!table) { this.deps.queue.remove([entry.id]); return false; } // stale intent
+    if (entry.kind === 'insert' && !table.primary_key.length) {
+      this.deps.queue.remove([entry.id]);
+      emitLiveWriteNotice({ table: entry.table, resolution: 'unknown', message: NO_PRIMARY_KEY });
+      return false;
+    }
+    const filter = entry.kind === 'delete' ? liveWriteFilter(table, entry.pk) : undefined;
+    if (filter === null) { this.deps.queue.remove([entry.id]); return false; }
     if (entry.kind === 'delete') noteLiveOwnWrite(this.deps.mount.dbId, entry.table, entry.pk);
     const body: Record<string, unknown> = entry.kind === 'insert'
       ? { op: 'insert', data: this.insertData(entry, table), idempotencyKey: entry.id }
-      : { op: 'delete', filter: livePkFilter(table, entry.pk), idempotencyKey: entry.id };
+      : { op: 'delete', filter, idempotencyKey: entry.id };
     const result = await writeLiveTableOp(this.deps.mount.dbId, entry.table, body);
     if (result.status === 0 || result.status >= 500) return this.keepOrGiveUp(entry.id, entry.kind, entry.table);
     this.deps.queue.remove([entry.id]);
     if (result.status >= 200 && result.status < 300) {
       if (entry.kind === 'insert') this.emitInserted(entry, table, result.body);
+      else checkLiveRowCount(entry.table, result.body);
       return false; // delete with affected 0 = already gone = target state reached
     }
     if (entry.kind === 'insert') {
@@ -151,7 +160,7 @@ export class LiveWritePublisher {
   ): void {
     const ref: LiveMountRef = { dbId: this.deps.mount.dbId, table: entry.table };
     const row = (body as LiveRowsResponse | null)?.rows?.[0];
-    const pkColumns = table.primary_key.length > 0 ? table.primary_key : ['id'];
+    const pkColumns = table.primary_key;
     // Mongo wire alias: rows surface `_id` as `id` (normalize_doc) while the
     // schema pk still says `_id` — read through the alias or every mongo
     // insert "loses" its pk and degrades to a full state reload.

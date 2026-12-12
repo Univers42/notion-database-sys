@@ -26,7 +26,9 @@
  * data echo + last_insert_id, Mongo doc echo + _id).
  */
 
-import { bigintWireValue, type LiveTableSchema } from './liveTypes';
+import { emitLiveWriteNotice } from './liveNotice';
+import { decodeLiveKey, NO_PRIMARY_KEY } from './liveRowIdentity';
+import { bigintWireValue, type LiveRowsResponse, type LiveTableSchema } from './liveTypes';
 
 // `?? {}` keeps the module import-safe outside Vite (e.g. node:test).
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
@@ -90,11 +92,11 @@ export function postLiveDdl(
 /** `<pk>` (joined `:` for composite keys) → a filter on the pk columns, with
  *  numeric pk segments coerced so SQL engines match typed columns. */
 export function livePkFilter(table: LiveTableSchema, pk: string): Record<string, unknown> {
-  const columns = table.primary_key.length > 0 ? table.primary_key : ['id'];
-  const parts = pk.split(':');
+  const columns = table.primary_key;
+  const parts = decodeLiveKey(pk, columns.length);
   const filter: Record<string, unknown> = {};
   columns.forEach((name, index) => {
-    const part = index === columns.length - 1 ? parts.slice(index).join(':') : parts[index] ?? '';
+    const part = parts[index];
     const column = table.columns.find((candidate) => candidate.name === name);
     if (column?.normalized_type === 'bigint') {
       filter[name] = bigintWireValue(part);
@@ -104,4 +106,28 @@ export function livePkFilter(table: LiveTableSchema, pk: string): Record<string,
     filter[name] = numeric && Number.isFinite(Number(part)) ? Number(part) : part;
   });
   return filter;
+}
+
+/** Persisted intents can predate the current schema or key encoding. */
+export function liveWriteFilter(table: LiveTableSchema, pk: string): Record<string, unknown> | null {
+  try {
+    return livePkFilter(table, pk);
+  } catch {
+    const message = table.primary_key.length ? 'Cannot safely identify the row to edit.' : NO_PRIMARY_KEY;
+    emitLiveWriteNotice({ table: table.name, resolution: 'unknown', message });
+    return null;
+  }
+}
+
+export function checkLiveRowCount(table: string, body: unknown): number {
+  const result = body as LiveRowsResponse | null;
+  const count = result?.affected_rows ?? result?.rowCount ?? 1;
+  if (count > 1) {
+    console.error(table, count);
+    emitLiveWriteNotice({
+      table, resolution: 'unknown',
+      message: `Write error on “${table}”. Expected one row but affected ${count}. Check the affected rows.`,
+    });
+  }
+  return count;
 }
