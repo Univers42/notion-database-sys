@@ -89,7 +89,8 @@ export function formatDateValue(
   const entry = DATE_FORMATS.find(f => f.label === (opts?.format ?? DEFAULT_DATE_FORMAT)) ?? DATE_FORMATS[0];
   const base = formatWithPattern(d, entry.fmt);
   if (!opts?.includeTime) return base;
-  return `${base} ${formatClock(value, d)}`;
+  const clock = formatClock(value, d);
+  return clock ? `${base} ${clock}` : base;
 }
 
 function formatWithPattern(d: Date, pattern: string): string {

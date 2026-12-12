@@ -25,7 +25,7 @@
  * re-encodes column-aware (date vs datetime, numeric FKs) before sending.
  */
 
-import { isCalendarTimestamp, isTimestampColumn } from './calendarDate';
+import { DATE_ONLY_TEXT, isCalendarTimestamp, isTimestampColumn } from './calendarDate';
 import { mysqlSetValues, tagsOfCell } from './liveTagColumns';
 import type { SchemaProperty } from '../../component/types';
 // Type-only (erased at runtime): node:test never needs to resolve the alias.
@@ -168,6 +168,9 @@ export function encodeDateValue(value: PropertyValue, column?: LiveColumnSchema)
   const text = toDisplayString(value);
   if (text.trim() === '') return null;
   if (column && isTimestampColumn(column) && isCalendarTimestamp(text)) return text;
+  // A column declared DATE (SQLite reports it as datetime) keeps a date-only edit as a
+  // date: widening it to UTC midnight would store a time the user never typed.
+  if (column && /^date$/i.test(column.native_type.trim()) && DATE_ONLY_TEXT.test(text)) return text;
   const parsed = Date.parse(text);
   if (Number.isNaN(parsed)) return text; // not parseable — pass through verbatim
   if (column?.normalized_type === 'date') {

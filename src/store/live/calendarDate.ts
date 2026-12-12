@@ -12,6 +12,10 @@
 
 import type { LiveColumnSchema } from './liveTypes';
 
+// A cell shows what it holds: SQLite types are per value, and Oracle's DATE carries a
+// time, so the value decides, never the declared type.
+export const DATE_ONLY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+
 // Caveat: SQLite declarations can be arbitrary. TEXT containing timestamps stays text.
 export function isTimestampColumn(column: LiveColumnSchema): boolean {
   return column.normalized_type === 'datetime' ||
@@ -53,6 +57,7 @@ export function isCalendarTimestamp(value: string): boolean {
 }
 
 export function formatClock(source: unknown, date = parseCalendarDate(source)): string {
+  if (typeof source === 'string' && DATE_ONLY_TEXT.test(source)) return '';
   if (!date) return '';
   // A wall clock can fall inside a DST gap in the viewer's zone.
   const parts = typeof source === 'string' && TIMESTAMP.exec(source);
@@ -64,6 +69,11 @@ export function formatClock(source: unknown, date = parseCalendarDate(source)): 
 
 export function serializeCalendarEdit(date: Date, original: unknown, includeTime: boolean): string {
   if (!includeTime) return formatCalendarDate(date);
+  if (typeof original === 'string' && DATE_ONLY_TEXT.test(original)
+    && date.getHours() === 0 && date.getMinutes() === 0
+    && date.getSeconds() === 0 && date.getMilliseconds() === 0) {
+    return formatCalendarDate(date);
+  }
   const parts = typeof original === 'string' && TIMESTAMP.exec(original);
   if (!parts) return date.toISOString();
   const [, separator, , seconds, fraction, zone] = parts;
