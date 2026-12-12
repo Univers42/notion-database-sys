@@ -54,6 +54,7 @@ import {
   rememberRead,
   scanRowsAfterFirstPage,
   settledWithin,
+  type LivePageRecord,
   type RememberedReads,
 } from './liveReadPlanning';
 import { buildLiveDatabase, buildLivePage, buildLiveState } from './liveStateBuilder';
@@ -299,20 +300,7 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
 
   /** op=get by primary key (lazy relation-name resolution). */
   async getPage(id: string): Promise<Page | null> {
-    const pageRef = parseLivePageId(id);
-    if (!pageRef) return null;
-    const schema = await getLiveSchema(pageRef.dbId);
-    const table = schema.tables.find((candidate) => candidate.name === pageRef.table);
-    if (!table) return null;
-    const result = await listLiveRows(
-      pageRef.dbId,
-      pageRef.table,
-      { filter: livePkFilter(table, pageRef.pk), limit: 1 },
-      'get',
-    );
-    const row = result.rows[0];
-    if (!row) return null;
-    return buildLivePage(row, table, buildLiveDatabase(table, pageRef, [row]), pageRef);
+    return (await readLivePageRecord(id))?.page ?? null;
   }
 
   // The host persists in-view edits via persistState; these direct CRUD
@@ -411,4 +399,23 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
   private notWired(path: string): AdapterError {
     return new AdapterError(NOT_ON_HOST_PATH, 501, path, 'NOT_ON_HOST_PATH');
   }
+}
+
+/** Fetch one live row and its table schema by `baas:<dbId>:<table>:<pk>` (one keyed read, no scan). */
+export async function readLivePageRecord(id: string): Promise<LivePageRecord | null> {
+  const pageRef = parseLivePageId(id);
+  if (!pageRef) return null;
+  const schema = await getLiveSchema(pageRef.dbId);
+  const table = schema.tables.find((candidate) => candidate.name === pageRef.table);
+  if (!table) return null;
+  const result = await listLiveRows(
+    pageRef.dbId,
+    pageRef.table,
+    { filter: livePkFilter(table, pageRef.pk), limit: 1 },
+    'get',
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const database = buildLiveDatabase(table, pageRef, [row]);
+  return { page: buildLivePage(row, table, database, pageRef), database };
 }

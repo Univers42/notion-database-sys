@@ -1,4 +1,5 @@
-import type { LiveTableSchema } from './liveTypes';
+import type { DatabaseSchema, Page } from '../../component/types';
+import { parseLivePageId, type LiveTableSchema } from './liveTypes';
 
 /**
  * Identical reads still on the wire share one request: a dashboard of six widgets on
@@ -112,5 +113,56 @@ export async function readRowsByKeys(
   } catch {
     const wanted = new Set(ids.map(String));
     return (await scanTable().catch(() => [])).filter((row) => wanted.has(String(row[keyColumn])));
+  }
+}
+
+export interface LivePageRecord {
+  page: Page;
+  database: DatabaseSchema;
+}
+
+export type ResolvedPageOutcome =
+  | { status: 'ready'; page: Page; database: DatabaseSchema | null }
+  | { status: 'loading' }
+  | { status: 'missing'; table: string }
+  | { status: 'unavailable' };
+
+/** Synchronous first pass for opening a record: loaded rows and non-live ids settle immediately. */
+export function initialPageOutcome(
+  pageId: string,
+  pages: Readonly<Record<string, Page>>,
+  databases: Readonly<Record<string, DatabaseSchema>>,
+): ResolvedPageOutcome {
+  const existing = pages[pageId];
+  if (existing) {
+    return { status: 'ready', page: existing, database: databases[existing.databaseId] ?? null };
+  }
+  return parseLivePageId(pageId) ? { status: 'loading' } : { status: 'unavailable' };
+}
+
+/**
+ * Resolve a record panel target: return the loaded row if present, keep non-live ids
+ * on the existing unavailable path, or fetch one live row by key without scanning.
+ */
+export async function resolveOpenPage(
+  pageId: string,
+  pages: Readonly<Record<string, Page>>,
+  databases: Readonly<Record<string, DatabaseSchema>>,
+  readLivePage: (id: string) => Promise<LivePageRecord | null>,
+): Promise<ResolvedPageOutcome> {
+  const immediate = initialPageOutcome(pageId, pages, databases);
+  if (immediate.status !== 'loading') return immediate;
+  const ref = parseLivePageId(pageId);
+  if (!ref) return { status: 'unavailable' };
+  try {
+    const fetched = await readLivePage(pageId);
+    if (!fetched) return { status: 'missing', table: ref.table };
+    return {
+      status: 'ready',
+      page: fetched.page,
+      database: databases[fetched.page.databaseId] ?? fetched.database,
+    };
+  } catch {
+    return { status: 'unavailable' };
   }
 }
