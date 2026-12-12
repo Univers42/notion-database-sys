@@ -34,6 +34,18 @@ import type { SchemaProperty } from '../../component/types';
 import type { SelectOption } from '@notion-db/contract-types';
 import { formatLiveDatabaseId, type LiveColumnSchema, type LiveTableSchema } from './liveTypes';
 
+export type LiveColumnStyle = 'friendly' | 'exact';
+
+let liveColumnStyleValue: LiveColumnStyle = 'friendly';
+
+export function setLiveColumnStyle(style: LiveColumnStyle): void {
+  liveColumnStyleValue = style;
+}
+
+export function liveColumnStyle(): LiveColumnStyle {
+  return liveColumnStyleValue;
+}
+
 /** Platform-plumbing columns hidden from the UI schema. */
 export const HIDDEN_LIVE_COLUMNS = new Set(['owner_id', 'tenant_id']);
 
@@ -73,6 +85,10 @@ export function humanizeName(name: string): string {
   return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
+function propertyName(name: string): string {
+  return liveColumnStyleValue === 'exact' ? name : humanizeName(name);
+}
+
 /** Stable select options from enum values: id === value (the views match by id). */
 export function enumOptions(values: string[]): SelectOption[] {
   return values.map((value, index) => ({
@@ -94,7 +110,7 @@ export function pickTitleColumn(table: LiveTableSchema): string {
 
 /** One live column → one notion property (id = column name). */
 export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaProperty {
-  const base: SchemaProperty = { id: column.name, name: humanizeName(column.name), type: 'text', nullable: column.nullable };
+  const base: SchemaProperty = { id: column.name, name: propertyName(column.name), type: 'text', nullable: column.nullable };
   if (column.references) {
     return {
       ...base,
@@ -132,13 +148,13 @@ export function mapLiveTable(table: LiveTableSchema, dbId: string): LiveTablePro
   for (const column of table.columns) {
     if (HIDDEN_LIVE_COLUMNS.has(column.name)) continue;
     properties[column.name] = column.name === titlePropertyId
-      ? { id: column.name, name: humanizeName(column.name), type: 'title' }
+      ? { id: column.name, name: propertyName(column.name), type: 'title' }
       : mapLiveColumn(column, dbId);
   }
   if (!properties[titlePropertyId]) {
     properties[titlePropertyId] = {
       id: titlePropertyId,
-      name: humanizeName(titlePropertyId),
+      name: propertyName(titlePropertyId),
       type: 'title',
     };
   }

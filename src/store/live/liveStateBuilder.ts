@@ -24,7 +24,7 @@
  */
 
 import type { DatabaseSchema, NotionState, Page, ViewConfig } from '../../component/types';
-import { humanizeName, mapLiveTable } from './liveSchemaMapper';
+import { humanizeName, liveColumnStyle, mapLiveTable } from './liveSchemaMapper';
 import { promoteTagColumns } from './liveTagColumns';
 import { decodeLiveValue, toDisplayString } from './liveValueCodec';
 import {
@@ -70,7 +70,7 @@ export function buildLiveDatabase(
   promoteTagColumns(properties, rows);
   return {
     id: formatLiveDatabaseId(ref),
-    name: humanizeName(table.name),
+    name: liveColumnStyle() === 'exact' ? table.name : humanizeName(table.name),
     icon: '🛢️',
     description: `Live ${table.name} table (edits sync through the BaaS outbox).`,
     properties,
@@ -82,9 +82,14 @@ export function buildLiveDatabase(
 /** Default table view, then either the preset's curated views or the
  *  synthesized board view (grouped by the first select property). */
 export function buildLiveViews(database: DatabaseSchema): Record<string, ViewConfig> {
-  // The title leads: the table renders only visibleProperties (board, gallery and feed skip it).
-  const visibleProperties = [database.titlePropertyId, ...Object.keys(database.properties)
+  const propertyIds = Object.keys(database.properties);
+  const titleFirstProperties = [database.titlePropertyId, ...propertyIds
     .filter((propertyId) => propertyId !== database.titlePropertyId)];
+  // The table follows engine order in exact mode; other views keep title-first
+  // behavior and hidden columns remain absent from the property map.
+  const tableVisibleProperties = liveColumnStyle() === 'exact'
+    ? propertyIds
+    : titleFirstProperties;
   const views: ViewConfig[] = [{
     id: `${database.id}#table`,
     databaseId: database.id,
@@ -93,7 +98,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
     filters: [],
     filterConjunction: 'and',
     sorts: [],
-    visibleProperties,
+    visibleProperties: tableVisibleProperties,
     settings: { showRowNumbers: true, openPagesIn: 'side_peek', loadLimit: LIVE_TABLE_LOAD_LIMIT },
   }];
   const ref = parseLiveDatabaseId(database.id);
@@ -112,7 +117,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
       filterConjunction: 'and',
       sorts: [],
       grouping: { propertyId: groupProperty.id },
-      visibleProperties,
+      visibleProperties: titleFirstProperties,
       settings: { openPagesIn: 'side_peek' },
     });
   }
@@ -130,7 +135,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
       filters: [],
       filterConjunction: 'and',
       sorts: [],
-      visibleProperties,
+      visibleProperties: titleFirstProperties,
       settings: { openPagesIn: 'side_peek', mapBy },
     });
   }
