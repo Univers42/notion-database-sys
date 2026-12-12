@@ -15,7 +15,7 @@ import type { Filter, SchemaProperty, Sort } from '../../types/database';
 import { escapeLikePattern } from '../live/liveQueryTranslator.ts';
 import type { WindowOrderKey } from './windowQuery';
 
-type Column = Pick<SchemaProperty, 'id' | 'type'>;
+type Column = Pick<SchemaProperty, 'id' | 'type' | 'options'>;
 type Condition = Pick<Filter, 'propertyId' | 'operator' | 'value'>;
 type Clause = Record<string, unknown>;
 
@@ -67,16 +67,49 @@ function textClause(id: string, { operator, value }: Condition) {
   }
 }
 
-function translate({ id, type }: Column, condition: Condition): Clause | undefined {
+// Live options may be sampled from text, so enumerating them misses unseen
+// case variants. SQLite folds ASCII only (even K can also match Kelvin K in JS).
+// Numeric ids and date-like scalars trigger different branches of loose equality.
+function literalOption(value: unknown): value is string {
+  return typeof value === 'string' && /^[ -~]+$/.test(value) && !/[kK]/.test(value)
+    && !Number.isFinite(Number(value)) && Number.isNaN(Date.parse(value));
+}
+
+function optionClause(id: string, { operator, value }: Condition): Clause | undefined {
+  if (operator !== 'equals' && operator !== 'not_equals') return;
+  const values: unknown[] = Array.isArray(value) ? value : [value];
+  if (!values.length || !values.every(literalOption)) return;
+
+  const exact = values.filter(item => !/[a-z]/i.test(item));
+  const terms: Clause[] = values.filter(item => /[a-z]/i.test(item))
+    .map(item => ({ [id]: { $ilike: escapeLikePattern(item) } }));
+  if (exact.length) {
+    terms.push({ [id]: exact.length === 1 ? { $eq: exact[0] } : { $in: exact } });
+  }
+  const match = terms.length === 1 ? terms[0] : { $or: terms };
+  return operator === 'equals' ? match : orMissing(id, { $not: match });
+}
+
+function translate({ id, type, options }: Column, condition: Condition): Clause | undefined {
   const { operator } = condition;
   if (type === 'checkbox' && (operator === 'is_checked' || operator === 'is_not_checked')) {
     return { [id]: operator === 'is_checked' };
   }
-  if (!textTypes.has(type) && type !== 'number') return;
+  const option = type === 'select' || type === 'status';
+  if (!option && type !== 'date' && !textTypes.has(type) && type !== 'number') return;
   if (operator === 'is_empty' || operator === 'is_not_empty') {
+    // Aliases only change emptiness when they cross the blank/nonblank boundary.
+    if (option && options?.some(item => (item.id === '') !== (item.value === ''))) return;
     const missing = { [id]: { $null: true } };
     const empty = type === 'number' ? missing : { $or: [missing, { [id]: '' }] };
     return operator === 'is_empty' ? empty : { $not: empty };
+  }
+  // mapLiveColumn retains a display flag, no storage guarantee. SQLite DATE
+  // and DATETIME can mix local dates and instants that sort across local days.
+  if (type === 'date') return;
+  if (option) {
+    if (options?.some(item => item.id !== item.value)) return;
+    return optionClause(id, condition);
   }
   return type === 'number' ? numberClause(id, condition) : textClause(id, condition);
 }
@@ -112,7 +145,7 @@ function planFilter(input: Inputs, reasons: string[]) {
   return clauses.length > 1 ? { $and: clauses } : clauses.at(0);
 }
 
-// Generated trees have at most five levels, including negated text emptiness.
+// Generated trees have at most six levels, including negated option lists.
 function nodes(clause: Clause): number {
   const [[key, value]] = Object.entries(clause);
   if (key === '$not' && value && typeof value === 'object') return 1 + nodes(value as Clause);
