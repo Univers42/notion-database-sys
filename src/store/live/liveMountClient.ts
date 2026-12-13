@@ -27,6 +27,7 @@ import type { LiveListParams, LiveRowsResponse, LiveSchemaResponse } from './liv
 import { shareInFlight } from './liveReadPlanning';
 import { orderIndex, type WindowFailure } from '../window/windowQuery';
 import { parseLiveJson } from './liveJson';
+import { applyLivePrimaryKeySort } from './liveQueryTranslator';
 
 // `?? {}` keeps the module import-safe outside Vite (e.g. node:test).
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
@@ -135,14 +136,21 @@ export function bustLiveSchemaCache(dbId: string): void {
 const rowReadsInFlight = new Map<string, Promise<LiveRowsResponse>>();
 
 /** `POST /api/databases/:dbId/tables/:table` with `op: 'list' | 'get'`. */
-export function listLiveRows(
+export async function listLiveRows(
   dbId: string,
   table: string,
   params: LiveListParams = {},
   op: 'list' | 'get' = 'list',
 ): Promise<LiveRowsResponse> {
   const path = `/api/databases/${encodeURIComponent(dbId)}/tables/${encodeURIComponent(table)}`;
-  const body = JSON.stringify({ op, ...params });
+  let effective = params;
+  if (op === 'list' && !params.sort) {
+    // An unsorted list is better than no list, and the list request itself reports the transport error.
+    const schema = await getLiveSchema(dbId).catch(() => null);
+    const found = schema?.tables.find((candidate) => candidate.name === table);
+    effective = applyLivePrimaryKeySort(params, found?.primary_key ?? [], schema?.engine);
+  }
+  const body = JSON.stringify({ op, ...effective });
   return shareInFlight(rowReadsInFlight, `${path}\n${body}`, () =>
     requestLive<LiveRowsResponse>(path, { method: 'POST', body }));
 }

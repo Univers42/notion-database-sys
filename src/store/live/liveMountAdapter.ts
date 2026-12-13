@@ -320,7 +320,7 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     const schema = await getLiveSchema(target.dbId);
     const table = schema.tables.find((candidate) => candidate.name === target.table);
     if (!table) return [];
-    const { params } = translateLivePageQuery(query, schema.engine);
+    const { params } = translateLivePageQuery(query, schema.engine, table.primary_key);
     const result = await listLiveRows(target.dbId, target.table, params);
     const database = buildLiveDatabase(table, target, result.rows);
     const offset = params.offset ?? 0;

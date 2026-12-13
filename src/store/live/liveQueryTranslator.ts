@@ -43,6 +43,24 @@ export interface LiveQueryTranslation {
   clientSide: string[];
 }
 
+// kv_scope.rs:47 rejects non-empty sorts on these engines.
+const ENGINES_WITHOUT_SORT = new Set(['dynamodb', 'redis']);
+
+/** Add the table's primary-key fallback only when a request has no user sort.
+ *  Composite wire maps insert every key in alphabetical order, so the object
+ *  remains a stable total order even though only one sort record is requested. */
+export function applyLivePrimaryKeySort(
+  params: LiveListParams,
+  primaryKey: readonly string[],
+  engine?: string,
+): LiveListParams {
+  if (params.sort || primaryKey.length === 0) return params;
+  if (engine && ENGINES_WITHOUT_SORT.has(engine.toLowerCase())) return params;
+  const sort: Record<string, 'asc' | 'desc'> = {};
+  for (const column of [...primaryKey].sort()) sort[column] = 'asc';
+  return { ...params, sort };
+}
+
 /** Escape LIKE wildcards so `contains` matches literally (`\` default escape). */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
@@ -93,7 +111,11 @@ function translateColumn(
 
 /** Translate a PageQuery into `{ filter, sort, limit }` for the mount's
  *  engine (default sql grammar; pass `engine: "mongodb"` for native mongo). */
-export function translateLivePageQuery(query: PageQuery, engine?: string): LiveQueryTranslation {
+export function translateLivePageQuery(
+  query: PageQuery,
+  engine?: string,
+  primaryKey: readonly string[] = [],
+): LiveQueryTranslation {
   const clientSide: string[] = [];
   const params: LiveListParams = {};
   const nodes: Record<string, unknown>[] = [];
@@ -112,6 +134,8 @@ export function translateLivePageQuery(query: PageQuery, engine?: string): LiveQ
     params.sort = { [first.propertyId]: first.direction };
   }
   for (const skipped of sorts.slice(1)) clientSide.push(`${skipped.propertyId}:sort`);
+  const translated = applyLivePrimaryKeySort(params, primaryKey, engine);
+  if (translated.sort) params.sort = translated.sort;
 
   if (typeof query.limit === 'number' && Number.isFinite(query.limit)) {
     params.limit = Math.min(Math.max(Math.trunc(query.limit), 1), LIVE_MAX_LIMIT);
