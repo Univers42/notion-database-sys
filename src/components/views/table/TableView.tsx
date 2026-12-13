@@ -61,7 +61,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
     virtual,
   } = useTableViewState();
 
-  const tools = useColumnTools(database ?? undefined);
+  const tools = useColumnTools(database ?? undefined, pages);
   const subItems = useSubItems();
   const newRowClass = cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent");
   const liveNewRow = useLiveNewRow(database);
@@ -248,6 +248,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
       )}
       {configPanel && (
         <PropertyConfigPanel property={configPanel.prop} databaseId={database.id}
+          tool={tools.get(configPanel.prop.id)}
           viewId={view.id} position={configPanel.position} onClose={() => setConfigPanel(null)} />
       )}
       {formulaEditor && (

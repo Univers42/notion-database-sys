@@ -14,7 +14,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore, useStoreApi } from '../store/dbms/hardcoded/useDatabaseStore';
 import type { PropertyType, SchemaProperty } from '../types/database';
-import { TOOL, resolveColumnTool } from '../store/live/columnTool';
+import { TOOL, resolveColumnTool, type ColumnTool } from '../store/live/columnTool';
 import { columnViewStore } from '../store/live/columnViewStore';
 import { useColumnView } from '../store/live/useColumnView';
 import { FormulaEditorPanel } from './FormulaEditorPanel';
@@ -34,6 +34,7 @@ import { cn } from '../utils/cn';
 
 interface PropertyConfigPanelProps {
   property: SchemaProperty;
+  tool?: ColumnTool | null;
   databaseId: string;
   viewId: string;
   position: { top: number; left: number };
@@ -41,7 +42,9 @@ interface PropertyConfigPanelProps {
 }
 
 /** Floating panel for configuring a database property (rename, change type, sort, filter, etc.). */
-export function PropertyConfigPanel({ property: propertySnapshot, databaseId, viewId, position, onClose }: Readonly<PropertyConfigPanelProps>) {
+export function PropertyConfigPanel({
+  property: propertySnapshot, tool: suppliedTool, databaseId, viewId, position, onClose,
+}: Readonly<PropertyConfigPanelProps>) {
   const storeApi = useStoreApi();
   const {
     updateProperty, deleteProperty, togglePropertyVisibility,
@@ -55,7 +58,7 @@ export function PropertyConfigPanel({ property: propertySnapshot, databaseId, vi
   const property = useDatabaseStore(s => s.databases[databaseId]?.properties[propertySnapshot.id]) ?? propertySnapshot;
   const { mode, asText } = useColumnView(databaseId);
   const shown = asText.has(property.id);
-  const tool = resolveColumnTool(property, { mode, asText: shown });
+  const tool = suppliedTool === undefined ? resolveColumnTool(property, { mode, asText: shown }) : suppliedTool;
   const viewSettings = useDatabaseStore(s => s.views[viewId]?.settings) ?? {};
   // A locked view keeps its sort, filter and columns; a locked database also its
   // schema. The store refuses those writes; here they read as locked, not broken.

@@ -61,15 +61,21 @@ const views = {
   smart: [Object.freeze({ mode: 'smart', asText: false }), Object.freeze({ mode: 'smart', asText: true })],
 } as const satisfies Record<ColumnMode, readonly [ToolView, ToolView]>;
 
+const emptyHints: ReadonlyMap<string, FamilyName> = new Map();
+
 /** Every column's tool for one table. Properties without a type contract are absent. */
 export function columnTools(
   properties: Readonly<Record<string, SchemaProperty>>,
   view: ColumnView,
+  hints: ReadonlyMap<string, FamilyName> = emptyHints,
 ): ReadonlyMap<string, ColumnTool> {
   const tools = new Map<string, ColumnTool>();
   const [normal, text] = views[view.mode];
   for (const property of Object.values(properties)) {
-    const tool = resolveColumnTool(property, view.asText.has(property.id) ? text : normal);
+    const asText = view.asText.has(property.id);
+    const hint = view.mode === 'smart' ? hints.get(property.id) : undefined;
+    const base = asText ? text : normal;
+    const tool = resolveColumnTool(property, hint === undefined ? base : { mode: 'smart', hint, asText });
     if (tool) tools.set(property.id, tool);
   }
   return tools;
@@ -144,12 +150,19 @@ function buildTool(
   });
 }
 
+export function columnToolBadge(tool: ColumnTool): string {
+  if (!tool.hinted) return tool.declared;
+  const label = labels[tool.kind].toLowerCase();
+  return tool.declared ? `${tool.declared} · ${label}` : label;
+}
+
 export function describeColumnTool(tool: ColumnTool): string {
   if (tool.shownAsText) {
     const declaredKind = kinds[familyIds.get(tool.family) ?? 0] ?? TOOL.text;
     return `${labels[declaredKind]}, shown as text`;
   }
   const parts: string[] = [labels[tool.kind]];
+  if (tool.hinted) parts.push('guessed from the values');
   if (tool.maxChars !== null) {
     const suffix = tool.hardCap ? '' : ' (not enforced by the database)';
     parts.push(`up to ${tool.maxChars} characters${suffix}`);

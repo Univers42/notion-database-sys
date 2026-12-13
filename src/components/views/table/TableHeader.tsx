@@ -12,7 +12,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { describeColumnTool, type ColumnTool } from '../../../store/live/columnTool';
+import { columnToolBadge, describeColumnTool, type ColumnTool } from '../../../store/live/columnTool';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import type { SchemaProperty, PropertyType } from '../../../types/database';
 import { CURSORS } from '../../ui/cursors';
@@ -108,6 +108,7 @@ export function TableHeader({
         )}
         {visibleProps.map(prop => {
           const tool = tools.get(prop.id);
+          const badge = tool ? columnToolBadge(tool) : '';
           // A resize drag rewrites this width in place through data-col (useColumnResize).
           const width = `${getColWidth(prop.id)}px`;
           return (
@@ -140,13 +141,13 @@ export function TableHeader({
             <button
               onClick={(e) => onHeaderClick(e, prop)}
               className={cn("flex items-center justify-between w-full hover:bg-hover-surface2 px-1 py-0.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)]")}>
-              <div className={cn("flex items-center gap-1.5", tool?.declared && "min-w-0")}>
+              <div className={cn("flex items-center gap-1.5", badge && "min-w-0")}>
                 <PropIcon type={prop.type} className={cn("w-3.5 h-3.5 text-ink-muted")} />
                 <span className={cn("truncate")}>{prop.name}</span>
-                {tool?.declared && (
+                {tool && badge && (
                   <span className={cn("max-w-[40%] truncate font-mono text-[10px] text-ink-muted [flex-shrink:4]")}
                     title={describeColumnTool(tool)}>
-                    {tool.declared}
+                    {badge}
                   </span>
                 )}
               </div>
