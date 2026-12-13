@@ -29,6 +29,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
 import { formatLiveNumber } from '../../../../utils/format';
 import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
+import { textCapOf } from '../../../../store/live/textCap';
 import { InlineInput } from './InlineInput';
 
 /** Live cells keep engine NULL and '' apart: NULL draws the muted word NULL,
@@ -46,7 +47,7 @@ export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
   const { prop, page, value, isEditing, wrapContent, onUpdate, onStopEditing, onOpenPage, tableRef, databaseId } = p;
   if (isEditing) {
     return (
-      <InlineInput value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
+      <InlineInput cap={textCapOf(p.tool)} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
         tableRef={tableRef} multiline={prop.type === 'text' || prop.type === 'title'} />
     );
   }
@@ -90,7 +91,7 @@ export function renderNumber(p: CellRendererProps): React.ReactNode {
 export function renderEmailUrlPhone(p: CellRendererProps): React.ReactNode {
   const { page, prop, value, isEditing, wrapContent, onUpdate, onStopEditing, tableRef, databaseId } = p;
   if (isEditing) {
-    return <InlineInput value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing} tableRef={tableRef} />;
+    return <InlineInput cap={textCapOf(p.tool)} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing} tableRef={tableRef} />;
   }
   const liveCell = liveNullOrBlank(value, databaseId);
   if (liveCell !== undefined) return liveCell;

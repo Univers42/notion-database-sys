@@ -23,6 +23,7 @@
 /* ************************************************************************** */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { acceptCapped, countChars, type TextCap } from '../../../../store/live/textCap';
 import type { PropertyValue } from '../../../../types/database';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
@@ -44,21 +45,63 @@ export function inlineCommitValue(local: string, type: string, value: PropertyVa
   return type === 'number' ? (local ? Number(local) : null) : local;
 }
 
+type Editor = HTMLInputElement | HTMLTextAreaElement;
+
+function useTextDraft(value: PropertyValue, cap?: TextCap | null) {
+  const [local, setLocal] = useState(safeString(value));
+  // Keep the accepted value intact so an IME preview cannot raise the limit.
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => { setLocal(safeString(value)); }, [value]);
+
+  function accept(next: string) {
+    if (!cap || acceptCapped(next, local, cap)) setLocal(next);
+  }
+
+  function change(e: React.ChangeEvent<Editor>) {
+    const event = e.nativeEvent;
+    if (cap?.hard && (preview !== null || ('isComposing' in event && event.isComposing))) {
+      setPreview(e.currentTarget.value);
+    } else {
+      accept(e.currentTarget.value);
+    }
+  }
+
+  function end(e: React.CompositionEvent<Editor>) {
+    setPreview(null);
+    accept(e.currentTarget.value);
+  }
+
+  return { local, text: preview ?? local, change, end };
+}
+
+function withCounter(editor: React.ReactElement, text: string, cap: TextCap, id: string) {
+  const count = countChars(text);
+  const over = count > cap.max;
+  const color = over ? 'text-danger-text' : count >= cap.max * 0.9 ? 'text-warning-text' : 'text-ink-muted';
+  return (
+    <div className="relative w-full min-w-0">
+      {editor}
+      <span id={id} aria-live="polite"
+        className={cn('pointer-events-none absolute bottom-0 right-0 text-[10px] leading-none tabular-nums', color)}>
+        {count}/{cap.max}{over && !cap.hard ? ' · not enforced' : ''}
+      </span>
+    </div>
+  );
+}
+
 // `block`: an inline-block editor sits on the text baseline and adds a
 // descender gap, growing the row 35→39 px; every row below then shifts and the
 // whole grid repaints on each edit open/commit (1294 paints, ~20 ms measured).
 /** Inline input that buffers locally while the user types; commits on blur or
  *  Enter. `multiline` (title and text properties) renders a textarea instead: Shift+Enter
  *  inserts a newline and typing continues in the cell; plain Enter commits. */
-export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false }: Readonly<{
+export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false, cap }: Readonly<{
   type?: string; value: PropertyValue; onChange: (v: PropertyValue) => void; onStop: () => void;
-  tableRef: React.RefObject<HTMLDivElement | null>; className?: string; placeholder?: string; step?: string; multiline?: boolean;
+  tableRef: React.RefObject<HTMLDivElement | null>; className?: string; placeholder?: string; step?: string; multiline?: boolean; cap?: TextCap | null;
 }>) {
-  const [local, setLocal] = useState<string>(safeString(value));
+  const { local, text, change, end } = useTextDraft(value, cap);
+  const counterId = React.useId();
   const committed = useRef(false);
-
-  // Sync from parent if value changes while NOT focused (e.g., undo/redo)
-  useEffect(() => { setLocal(safeString(value)); }, [value]);
 
   const commit = useCallback(() => {
     if (committed.current) return;
@@ -68,40 +111,28 @@ export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, 
     onStop();
   }, [local, type, value, onChange, onStop]);
 
-  if (multiline) {
-    return (
-      <textarea name="cell-value"
-        ref={focusAtEnd} value={local} rows={Math.min(local.split('\n').length, 8)}
-        onChange={e => { committed.current = false; setLocal(e.target.value); }}
-        onBlur={commit}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commit(); tableRef.current?.focus(); }
-          if (e.key === 'Escape') { committed.current = true; onStop(); tableRef.current?.focus(); }
-        }}
-        // The cell's own frame already shows focus; the host's keyboard ring
-        // drew a second box inside it.
-        data-writing-surface
-        className={cn(`block w-full bg-transparent outline-none text-sm resize-none ${className}`)}
-        placeholder={placeholder}
-      />
-    );
+  function keyDown(e: React.KeyboardEvent<Editor>) {
+    if (cap && e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter' && !(multiline && e.shiftKey)) {
+      // Claim Enter so the surrounding page editor cannot move the caret.
+      e.preventDefault();
+      commit();
+      tableRef.current?.focus();
+    }
+    if (e.key === 'Escape') { committed.current = true; onStop(); tableRef.current?.focus(); }
   }
 
-  return (
-    <input name="cell-value"
-      ref={focusAtEnd} type={type} value={local} step={step}
-      onChange={e => { committed.current = false; setLocal(e.target.value); }}
-      onBlur={commit}
-      onKeyDown={e => {
-        // preventDefault, as in the textarea path: the page editor around an
-        // inline database skips a claimed Enter, and an unclaimed one moved the
-        // caret into a page paragraph right after the commit.
-        if (e.key === 'Enter') { e.preventDefault(); commit(); tableRef.current?.focus(); }
-        if (e.key === 'Escape') { committed.current = true; onStop(); tableRef.current?.focus(); }
-      }}
-      data-writing-surface
-      className={cn(`block w-full bg-transparent outline-none text-sm ${className}`)}
-      placeholder={placeholder}
-    />
-  );
+  const shared = {
+    name: 'cell-value', ref: focusAtEnd, value: text, placeholder,
+    onChange: (e: React.ChangeEvent<Editor>) => { committed.current = false; change(e); },
+    onCompositionEnd: cap?.hard ? end : undefined, onBlur: commit, onKeyDown: keyDown,
+    'aria-describedby': cap ? counterId : undefined,
+    className: cn('block w-full bg-transparent outline-none text-sm', multiline && 'resize-none', cap ? 'pr-12' : undefined, className),
+  };
+  // data-writing-surface: the cell's own frame already shows focus; the host's
+  // keyboard ring drew a second box inside it.
+  const editor = multiline
+    ? <textarea {...shared} data-writing-surface rows={Math.min(text.split('\n').length, 8)} />
+    : <input {...shared} data-writing-surface type={type} step={step} />;
+  return cap ? withCounter(editor, text, cap, counterId) : editor;
 }
