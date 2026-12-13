@@ -12,20 +12,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MAX_YEAR, MIN_YEAR, type CivilFields } from '../../../../store/live/civilCalendar';
 import {
-  MAX_YEAR,
-  MIN_YEAR,
-  type CivilFields,
-} from '../../../../store/live/civilCalendar';
-import {
-  monthGrid,
-  monthLabels,
-  pushTimeDigit,
-  stepDayByKey,
-  stepTimeUnit,
-  weekdayInitials,
+  monthGrid, monthLabels, pushTimeDigit, stepDayByKey, stepTimeUnit, weekdayInitials,
 } from '../../../../store/live/temporalCellEdit';
 import { cn } from '../../../../utils/cn';
+import { TemporalFractionRow } from './TemporalFractionInput';
 
 const MONTH_LONG = monthLabels('long');
 const MONTH_SHORT = monthLabels('short');
@@ -273,27 +265,33 @@ function TimeUnitInput(props: Readonly<{
 }
 
 export function TimeRow(props: Readonly<{
-  fields: CivilFields; showSeconds: boolean; zone: string;
-  onChangeFields: (next: CivilFields) => void; hourRef?: React.RefObject<HTMLInputElement | null>;
+  fields: CivilFields; showSeconds: boolean; fraction: string; zone: string;
+  onChangeFields: (next: CivilFields) => void; onChangeFraction: (next: string) => void;
+  hourRef?: React.RefObject<HTMLInputElement | null>;
 }>) {
-  const { fields, showSeconds, zone, onChangeFields, hourRef } = props;
+  const { fields, showSeconds, fraction, zone, onChangeFields, onChangeFraction, hourRef } = props;
   const minRef = useRef<HTMLInputElement>(null);
   const secRef = useRef<HTMLInputElement>(null);
+  const fracRef = useRef<HTMLInputElement>(null);
+  const hasFraction = showSeconds && fraction.length >= 1;
   return (
-    <div className={cn('flex items-center justify-between gap-2 pt-1.5 mt-1.5 border-t border-line')}>
-      <span className={cn('text-[11px] text-ink-muted')}>Time</span>
-      <div className={cn('flex items-center gap-1')}>
-        <TimeUnitInput name="temporal-hour" value={fields.hour} max={23} label="Hour" inputRef={hourRef} nextRef={minRef} onChange={hour => onChangeFields({ ...fields, hour })} />
-        <span className={cn('text-[13px] text-ink-muted')}>:</span>
-        <TimeUnitInput name="temporal-minute" value={fields.minute} max={59} label="Minute" inputRef={minRef} nextRef={showSeconds ? secRef : undefined} onChange={minute => onChangeFields({ ...fields, minute })} />
-        {showSeconds && (
-          <>
-            <span className={cn('text-[13px] text-ink-muted')}>:</span>
-            <TimeUnitInput name="temporal-second" value={fields.second} max={59} label="Second" inputRef={secRef} onChange={second => onChangeFields({ ...fields, second })} />
-          </>
-        )}
-        {zone && <span className={cn('text-[11px] text-ink-muted ml-0.5')}>{zone}</span>}
+    <div className={cn('flex flex-col gap-1.5 pt-1.5 mt-1.5 border-t border-line')}>
+      <div className={cn('flex items-center justify-between gap-2')}>
+        <span className={cn('text-[11px] text-ink-muted')}>Time</span>
+        <div className={cn('flex items-center gap-1')}>
+          <TimeUnitInput name="temporal-hour" value={fields.hour} max={23} label="Hour" inputRef={hourRef} nextRef={minRef} onChange={hour => onChangeFields({ ...fields, hour })} />
+          <span className={cn('text-[13px] text-ink-muted')}>:</span>
+          <TimeUnitInput name="temporal-minute" value={fields.minute} max={59} label="Minute" inputRef={minRef} nextRef={showSeconds ? secRef : undefined} onChange={minute => onChangeFields({ ...fields, minute })} />
+          {showSeconds && (
+            <>
+              <span className={cn('text-[13px] text-ink-muted')}>:</span>
+              <TimeUnitInput name="temporal-second" value={fields.second} max={59} label="Second" inputRef={secRef} nextRef={hasFraction ? fracRef : undefined} onChange={second => onChangeFields({ ...fields, second })} />
+            </>
+          )}
+          {zone && <span className={cn('text-[11px] text-ink-muted ml-0.5')}>{zone}</span>}
+        </div>
       </div>
+      {hasFraction && <TemporalFractionRow fraction={fraction} onChange={onChangeFraction} inputRef={fracRef} />}
     </div>
   );
 }

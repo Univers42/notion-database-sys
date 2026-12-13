@@ -91,6 +91,9 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
   const [draft, setDraft] = useState<CivilFields>(() =>
     initial.mode === 'panel' ? initial.initialFields : todayCivil(),
   );
+  const [fraction, setFraction] = useState(() =>
+    initial.mode === 'panel' ? initial.shape.fraction : '',
+  );
   const [dirty, setDirty] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -109,14 +112,19 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
   const { page, prop, value, onUpdate, onStopEditing, tableRef } = props;
   const { kind, declaredFamily, cell, column, shape } = initial;
   const hasSelection = cell !== null || dirty;
+  const activeShape = fraction === shape.fraction ? shape : { ...shape, fraction };
 
   // Empty cells stay visually empty until the user picks a value.
   const draftText = cell
-    ? String(writeTemporalCell(cell, draft))
+    ? String(writeTemporalCell(cell, draft, fraction))
     : dirty
       ? declaredFamily
-        ? newDeclaredTemporalValue(declaredFamily, shape, draft)
-        : String((column ? newTemporalValue(column, kind, draft) : '') ?? '')
+        ? newDeclaredTemporalValue(declaredFamily, activeShape, draft)
+        : String((column ? newTemporalValue(
+          column.kind === 'text' && column.shape ? { ...column, shape: activeShape } : column,
+          kind,
+          draft,
+        ) : '') ?? '')
       : '';
 
   function close() {
@@ -130,7 +138,7 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
     const fields = finalFields ?? draft;
     const userChanged = dirtyRef.current || finalFields !== undefined;
     if (!cell && declaredFamily) {
-      if (userChanged) onUpdate(page.id, prop.id, newDeclaredTemporalValue(declaredFamily, shape, fields));
+      if (userChanged) onUpdate(page.id, prop.id, newDeclaredTemporalValue(declaredFamily, activeShape, fields));
       close();
       return;
     }
@@ -139,6 +147,7 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
       column,
       kind,
       draft: fields,
+      fraction,
       userChanged,
       original: value,
     });
@@ -162,8 +171,10 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
           columnName={prop.name}
           shape={shape}
           fields={draft}
+          fraction={fraction}
           hasSelection={hasSelection}
           onChange={next => { dirtyRef.current = true; setDirty(true); setDraft(next); }}
+          onChangeFraction={next => { dirtyRef.current = true; setDirty(true); setFraction(next); }}
           onCommit={commit}
           onCancel={cancel}
           onEditAsText={() => setAsText(true)}

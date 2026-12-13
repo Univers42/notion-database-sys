@@ -48,15 +48,17 @@ export interface TemporalPanelProps {
   readonly columnName: string;
   readonly shape: TextShape;
   readonly fields: CivilFields;
+  readonly fraction: string;
   readonly hasSelection: boolean;
   readonly onChange: (next: CivilFields) => void;
+  readonly onChangeFraction: (next: string) => void;
   readonly onCommit: (finalFields?: CivilFields) => void;
   readonly onCancel: () => void;
   readonly onEditAsText: () => void;
 }
 
 export function TemporalPanel({
-  anchorRect, columnName, shape, fields, hasSelection, onChange, onCommit, onCancel, onEditAsText,
+  anchorRect, columnName, shape, fields, fraction, hasSelection, onChange, onChangeFraction, onCommit, onCancel, onEditAsText,
 }: Readonly<TemporalPanelProps>) {
   const panelRef = useRef<HTMLDialogElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -254,8 +256,8 @@ export function TemporalPanel({
         )}
         {hasTime && (
           <TimeRow
-            fields={fields} showSeconds={shape.seconds} zone={shape.zone}
-            onChangeFields={onChange} hourRef={parts === 'time' ? hourRef : undefined}
+            fields={fields} showSeconds={shape.seconds} fraction={fraction} zone={shape.zone}
+            onChangeFields={onChange} onChangeFraction={onChangeFraction} hourRef={parts === 'time' ? hourRef : undefined}
           />
         )}
         <div className={cn('flex items-center justify-between pt-2 mt-1.5 border-t border-line')}>

@@ -125,8 +125,9 @@ export function commitTemporal(
   cell: TemporalCell,
   fields: CivilFields,
   previous: unknown,
+  fraction?: string,
 ): TemporalCommit {
-  const value = writeTemporalCell(cell, fields);
+  const value = writeTemporalCell(cell, fields, fraction);
   return value === previous ? { kind: 'unchanged' } : { kind: 'write', value };
 }
 
@@ -177,6 +178,7 @@ export interface CommitDecisionInput {
   readonly column: ColumnEncoding | null;
   readonly kind: TemporalKind;
   readonly draft: CivilFields;
+  readonly fraction?: string;
   readonly userChanged: boolean;
   readonly original: unknown;
 }
@@ -185,11 +187,15 @@ export interface CommitDecisionInput {
 export function commitDecision(input: CommitDecisionInput): CommitDecision {
   const fields = clampDay(input.draft);
   if (input.cell) {
-    const res = commitTemporal(input.cell, fields, input.original);
+    const res = commitTemporal(input.cell, fields, input.original, input.fraction);
     return res.kind === 'write' ? res : { kind: 'none' };
   }
   if (!input.userChanged || !input.column) return { kind: 'none' };
-  const res = commitNewTemporal(input.column, input.kind, fields);
+  const column =
+    input.column.kind === 'text' && input.column.shape && input.fraction !== undefined
+      ? { ...input.column, shape: { ...input.column.shape, fraction: input.fraction } }
+      : input.column;
+  const res = commitNewTemporal(column, input.kind, fields);
   return res?.kind === 'write' ? res : { kind: 'none' };
 }
 

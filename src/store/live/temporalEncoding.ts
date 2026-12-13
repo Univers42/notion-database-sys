@@ -145,11 +145,22 @@ function sameCivilFields(a: CivilFields, b: CivilFields): boolean {
 }
 
 /** The cell with new fields, in the cell's own encoding. Unchanged fields return the original value. */
-export function writeTemporalCell(cell: TemporalCell, fields: CivilFields): string | number {
-  if (cell.encoding === 'text') return formatTemporalText(fields, cell.shape);
+export function writeTemporalCell(
+  cell: TemporalCell,
+  fields: CivilFields,
+  fraction?: string,
+): string | number {
+  if (cell.encoding === 'text') {
+    const shape = fraction !== undefined && fraction !== cell.shape.fraction
+      ? { ...cell.shape, fraction }
+      : cell.shape;
+    return formatTemporalText(fields, shape);
+  }
   if (cell.encoding === 'zoned_text') {
-    if (sameCivilFields(fields, cell.fields)) return cell.source;
-    return formatInstantInShape(viewerFieldsToInstant(fields, cell.viewerOffset), cell.shape);
+    const fractionChanged = fraction !== undefined && fraction !== cell.shape.fraction;
+    if (!fractionChanged && sameCivilFields(fields, cell.fields)) return cell.source;
+    const shape = fractionChanged ? { ...cell.shape, fraction } : cell.shape;
+    return formatInstantInShape(viewerFieldsToInstant(fields, cell.viewerOffset), shape);
   }
   if (cell.encoding === 'year_integer') return cell.source + (fields.year - cell.fields.year);
   const delta = secondsFromCivil(fields) - secondsFromCivil(cell.fields);
