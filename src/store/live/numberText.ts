@@ -206,12 +206,16 @@ export function cellNumberText(value: unknown, storedAsFloat: boolean): string |
 }
 
 /** Canonical text → the value to write, in the encoding of the cell it replaces;
- *  undefined when a JS number cannot hold it exactly. */
-export function numberTextToCell(text: string, previous: unknown): string | number | undefined {
+ *  undefined when a JS number cannot hold it exactly (unless `allowExactString`
+ *  is set, in which case the canonical text is returned instead of rounding). */
+export function numberTextToCell(
+  text: string, previous: unknown, allowExactString = false,
+): string | number | undefined {
   if (typeof previous === 'string') return text;
   const candidate = Number(text);
   // Refuse the edit rather than round: what JSON will print for this number
   // must be the same value as the text.
   const printed = canonicalText(String(candidate));
-  return printed !== undefined && compareNumberText(printed, text) === 0 ? candidate : undefined;
+  if (printed !== undefined && compareNumberText(printed, text) === 0) return candidate;
+  return allowExactString ? text : undefined;
 }

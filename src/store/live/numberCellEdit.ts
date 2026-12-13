@@ -86,6 +86,19 @@ function commitHintedText(input: string, previous: unknown, tool: ColumnTool): N
   return same ? { kind: 'unchanged' } : { kind: 'write', value: input };
 }
 
+const MAX_SAFE_INT_TEXT = String(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_INT_TEXT = String(Number.MIN_SAFE_INTEGER);
+
+/** Whole-number columns whose declared bounds exceed 2^53 and decimal columns
+ *  accept an exact digit string when a JS double would round; floats and
+ *  unbounded integer tools without a 64-bit range keep `not_exact`. */
+function allowsExactString(tool: ColumnTool): boolean {
+  if (tool.kind === TOOL.decimal) return true;
+  if (tool.kind !== TOOL.integer) return false;
+  return (tool.max !== null && compareNumberText(tool.max, MAX_SAFE_INT_TEXT) > 0)
+    || (tool.min !== null && compareNumberText(tool.min, MIN_SAFE_INT_TEXT) < 0);
+}
+
 export function commitNumberText(
   input: string, previous: unknown, tool: ColumnTool, nullable: boolean,
 ): NumberCommit {
@@ -104,7 +117,7 @@ export function commitNumberText(
   const parsed = parseNumberText(input, numberRuleOf(tool, nullable));
   if (!parsed.ok) return { kind: 'refused', reason: parsed.reason };
   if (parsed.text === null) return { kind: 'write', value: null };
-  const value = numberTextToCell(parsed.text, previous);
+  const value = numberTextToCell(parsed.text, previous, allowsExactString(tool));
   return value === undefined ? { kind: 'refused', reason: 'not_exact' } : { kind: 'write', value };
 }
 
