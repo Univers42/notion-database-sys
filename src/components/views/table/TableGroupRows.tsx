@@ -13,6 +13,7 @@
 import React from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
 import { TableLoadMoreRow } from './TableLoadMoreRow';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { SchemaProperty, Page, PropertyValue } from '../../../types/database';
 import type { FillDragState } from './useFillDrag';
 import { MemoTableRow } from './MemoTableRow';
@@ -23,6 +24,7 @@ import type { RowDropZone } from '../../../lib/manualRowOrder';
 import { getDotColor } from '../../../utils/color';
 
 interface RenderPageRowsProps {
+  tools: ReadonlyMap<string, ColumnTool>;
   visibleProps: SchemaProperty[];
   focusedCell: { pageId: string; propId: string } | null;
   editingCell: EditingCell | null;
@@ -81,6 +83,7 @@ function renderPageRow(
       key={page.id}
       page={page}
       rowIdx={rowIdx}
+      tools={props.tools}
       visibleProps={props.visibleProps}
       focusedPropId={focusedCell?.pageId === page.id ? focusedCell.propId : null}
       editingPropId={editingCell?.pageId === page.id ? editingCell.propId : null}

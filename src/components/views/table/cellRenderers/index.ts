@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+export { renderNumberTool } from './NumberStepInput';
 export {
   InlineInput,
   renderTitleOrText,

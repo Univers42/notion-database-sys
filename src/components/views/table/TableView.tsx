@@ -138,7 +138,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
   const canReorder = view.sorts.length === 0 && !isGrouped;
   const colorRules = view.settings?.conditionalColors;
   const rowProps = {
-    visibleProps, focusedCell, editingCell, fillDrag, selection,
+    tools, visibleProps, focusedCell, editingCell, fillDrag, selection,
     showRowNumbers, showVerticalLines, wrapContent, getColWidth,
     databaseId: database.id, onCellClick: handleCellClick, onCellDoubleClick: handleCellDoubleClick,
     onCellMouseDown: handleCellMouseDown, onCellMouseEnter: handleCellMouseEnter,

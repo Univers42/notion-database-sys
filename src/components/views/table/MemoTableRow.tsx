@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 import React from 'react';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { SchemaProperty, Page, PropertyValue } from '../../../types/database';
 import { CURSORS } from '../../ui/cursors';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
@@ -27,6 +28,7 @@ import { isRowLocked } from './rowLock';
 export interface MemoTableRowProps {
   page: Page;
   rowIdx: number;
+  tools: ReadonlyMap<string, ColumnTool>;
   visibleProps: SchemaProperty[];
   focusedPropId: string | null;
   editingPropId: string | null;
@@ -152,7 +154,7 @@ function floatingLanePadding(showGrip: boolean, hasSubItems: boolean): string {
 /** Memoized table row that only re-renders when its own data changes. */
 export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRowProps) {
   const {
-    page, rowIdx, visibleProps, focusedPropId, editingPropId, editSeed,
+    page, rowIdx, tools, visibleProps, focusedPropId, editingPropId, editSeed,
     fillDragActive, fillRangePropId, selectedColStart, selectedColEnd, showRowNumbers, showVerticalLines, wrapContent,
     getColWidth, databaseId, onCellClick, onCellDoubleClick, onCellMouseDown, onCellMouseEnter, onUpdateProperty, onStopEditing,
     onOpenPage, onFillDragStart, onFormulaEdit, onRowMenu, onPropertyConfig, tableRef,
@@ -201,6 +203,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
         const ring = focusRingClass(isFocused, fillRangePropId === prop.id || inSelection, isEditing);
 
         const cellProps: CellRendererProps = {
+          tool: tools.get(prop.id),
           prop, page, value, isEditing, editSeed: isEditing ? editSeed : undefined, wrapContent, databaseId,
           onUpdate: locked ? () => undefined : onUpdateProperty, onStopEditing, onOpenPage,
           onFormulaEdit: locked ? () => undefined : onFormulaEdit, onPropertyConfig, tableRef, storeApi,

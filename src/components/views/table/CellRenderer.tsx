@@ -11,11 +11,14 @@
 /* ************************************************************************** */
 
 import React from 'react';
+import { usesNumberEditor } from '../../../store/live/numberCellEdit';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { SchemaProperty, Page, PropertyValue } from '../../../types/database';
 import type { DatabaseStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import {
   renderTitleOrText,
   renderNumber,
+  renderNumberTool,
   renderCheckbox,
   renderDate,
   renderPerson,
@@ -43,6 +46,8 @@ import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 
 /** Props passed to every cell renderer function. */
 export interface CellRendererProps {
+  /** The column's editing tool, absent for a column without a type contract. */
+  tool?: ColumnTool;
   prop: SchemaProperty;
   page: Page;
   value: PropertyValue;
@@ -63,6 +68,9 @@ export interface CellRendererProps {
 /** Dispatches cell rendering based on property type. */
 export function renderCellContent(props: CellRendererProps): React.ReactNode {
   const { prop, value, page, wrapContent } = props;
+  if (props.isEditing && usesNumberEditor(prop.type, props.tool)) {
+    return renderNumberTool({ ...props, tool: props.tool });
+  }
   switch (prop.type) {
     case 'title':
     case 'text':            return renderTitleOrText(props);

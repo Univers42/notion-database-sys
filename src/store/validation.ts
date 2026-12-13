@@ -12,6 +12,7 @@
 
 import type { SchemaProperty, Page } from '../types/database';
 import { safeString } from '../utils/safeString';
+import { inexactNumberText } from './live/numberCellEdit';
 import { ok, fail } from './validation-result';
 import { validateNumber, validateCheckbox, validateDate } from './validation-primitives';
 import { validateSelect, validateMultiSelect, validateRelation } from './validation-schema';
@@ -74,7 +75,10 @@ export function validatePropertyValue(
     case 'assigned_to':
       return ok(safeString(raw));
 
-    case 'number': return validateNumber(raw);
+    case 'number': {
+      const exact = property.typeContract && typeof raw === 'string' ? inexactNumberText(raw) : undefined;
+      return exact === undefined ? validateNumber(raw) : ok(exact);
+    }
 
     case 'checkbox': return validateCheckbox(raw);
 
