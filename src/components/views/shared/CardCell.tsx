@@ -12,6 +12,7 @@
 
 import React from 'react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, PropertyValue, SchemaProperty } from '../../../types/database';
 import { cn } from '../../../utils/cn';
 import { renderCellContent } from '../table/CellRenderer';
@@ -27,7 +28,8 @@ const EDITABLE_TYPES = new Set([
  *  under the value and leave it showing. */
 const INLINE_TYPES = new Set(['title', 'text', 'number', 'email', 'url', 'phone', 'custom']);
 
-export function isCardEditable(prop: SchemaProperty): boolean {
+export function isCardEditable(prop: SchemaProperty, tool?: Pick<ColumnTool, 'readOnly'>): boolean {
+  if (tool?.readOnly) return false;
   if (prop.type === 'checkbox') return true;
   return EDITABLE_TYPES.has(prop.type) && !(prop.type === 'select' && prop.autofill);
 }
@@ -36,7 +38,7 @@ const noop = () => {};
 
 /** One value on a board or gallery card. Clicking it edits it with the table's
  *  own editor (anchored on this cell); a checkbox toggles in place. */
-export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRef, className = '', children }: Readonly<{
+export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRef, tools, className = '', children }: Readonly<{
   prop: SchemaProperty;
   page: Page;
   databaseId: string;
@@ -44,15 +46,18 @@ export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRe
   editing: boolean;
   onEdit: (propId: string | null) => void;
   cardRef: React.RefObject<HTMLDivElement | null>;
+  tools?: ReadonlyMap<string, ColumnTool>;
   className?: string;
   children: React.ReactNode;
 }>) {
   const storeApi = useStoreApi();
   const value = page.properties[prop.id] as PropertyValue;
-  if (!isCardEditable(prop)) return <div className={cn(`min-w-0 pointer-events-none ${className}`)}>{children}</div>;
+  const tool = tools?.get(prop.id);
+  if (!isCardEditable(prop, tool)) return <div className={cn(`min-w-0 pointer-events-none ${className}`)}>{children}</div>;
 
   const editor = editing && renderCellContent({
     prop, page, value, isEditing: true, wrapContent: wrap, databaseId,
+    tool,
     onUpdate: (pageId, propId, v) => storeApi.getState().updatePageProperty(pageId, propId, v),
     onStopEditing: () => onEdit(null),
     onOpenPage: noop, onFormulaEdit: noop, onPropertyConfig: noop,

@@ -13,6 +13,7 @@
 import React, { useState } from 'react';
 import { Image } from 'lucide-react';
 import { CURSORS } from '../../ui/cursors';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, SchemaProperty } from '../../../types/database';
 import { CARD_COVER_GRADIENTS as COVER_COLORS } from '../../../utils/color';
 import { cn } from '../../../utils/cn';
@@ -90,6 +91,7 @@ interface BoardCardProps {
   wrapContent: boolean;
   databaseId: string;
   nonTitleGroupProps: SchemaProperty[];
+  tools?: ReadonlyMap<string, ColumnTool>;
   openPage: (id: string) => void;
   getPageTitle: (page: Page) => string;
   onDragStart: (e: React.DragEvent, pageId: string) => void;
@@ -101,7 +103,7 @@ interface BoardCardProps {
  *  body — every property type renders, none throw. */
 export function BoardCard({
   page, pageIdx, cardPreview, cardSize, wrapContent, databaseId,
-  nonTitleGroupProps, openPage, getPageTitle, onDragStart, accent,
+  nonTitleGroupProps, tools, openPage, getPageTitle, onDragStart, accent,
 }: Readonly<BoardCardProps>) {
   const size = sizeCfg(cardSize);
   const coverColor = COVER_COLORS[pageIdx % COVER_COLORS.length];
@@ -117,7 +119,7 @@ export function BoardCard({
       <BoardCardPreview cardPreview={cardPreview} coverColor={coverColor} page={page} size={size} />
       <CardBody page={page} title={getPageTitle(page)} icon={page.icon} props={nonTitleGroupProps}
         databaseId={databaseId} wrap={wrapContent} className={size.pad} titleClass={size.title}
-        onOpen={() => openPage(page.id)} onEditingChange={setEditing} />
+        onOpen={() => openPage(page.id)} onEditingChange={setEditing} tools={tools} />
     </div>
   );
 }

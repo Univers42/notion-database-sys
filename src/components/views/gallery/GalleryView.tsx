@@ -28,6 +28,7 @@ import { ViewPaginationBar } from '../shared/ViewPaginationBar';
 import { useStackedGroups } from '../../../hooks/useViewGrouping';
 import { GroupSectionHeader } from '../shared/GroupSectionHeader';
 import { colorForPage } from '../../../lib/conditionalColor';
+import { useColumnTools } from '../table/useColumnTools';
 
 /** Renders a gallery view of database pages as cards with optional cover previews. */
 export function GalleryView() {
@@ -44,6 +45,7 @@ export function GalleryView() {
   const view = activeViewId ? views[activeViewId] : null;
   const database = view ? databases[view.databaseId] : null;
   const pages = useViewPages(view?.id);
+  const tools = useColumnTools(database ?? undefined, pages);
   const pager = useViewPager(pages, view?.settings?.loadLimit, view?.id);
   // Notion-mode grouping: stacked, collapsible sections (null when inactive).
   const { groups, collapsed, toggleCollapse } = useStackedGroups(view?.id);
@@ -151,7 +153,7 @@ export function GalleryView() {
 
               <CardBody page={page} title={title} icon={showPageIcon ? page.icon : undefined} props={nonTitleProps}
                 databaseId={database.id} wrap={wrapContent} className="p-3" titleClass="text-sm"
-                onOpen={() => openCard(page.id)} />
+                onOpen={() => openCard(page.id)} tools={tools} />
             </div>
           );
   };

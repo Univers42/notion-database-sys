@@ -13,6 +13,7 @@
 import React, { useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, SchemaProperty } from '../../../types/database';
 import { cn } from '../../../utils/cn';
 import { CardAddProperty } from './CardAddProperty';
@@ -28,7 +29,7 @@ import { CardPropertyValue, hasCardValue } from './CardPropertyValue';
  *  `relative` and carries `group/card`), so a click anywhere opens the page
  *  while the values above it (z-[1]) stay their own buttons — no button
  *  nested in a button. */
-export function CardBody({ page, title, icon, props, databaseId, wrap, className, titleClass, onOpen, onEditingChange }: Readonly<{
+export function CardBody({ page, title, icon, props, databaseId, wrap, className, titleClass, onOpen, onEditingChange, tools }: Readonly<{
   page: Page;
   title: string;
   icon?: string;
@@ -40,6 +41,7 @@ export function CardBody({ page, title, icon, props, databaseId, wrap, className
   onOpen: () => void;
   /** A board card stops being draggable while a value is being edited. */
   onEditingChange?: (editing: boolean) => void;
+  tools?: ReadonlyMap<string, ColumnTool>;
 }>) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [editingPropId, setEditingPropId] = useState<string | null>(null);
@@ -53,11 +55,13 @@ export function CardBody({ page, title, icon, props, databaseId, wrap, className
   };
 
   const shown = props.filter(p => p.id === editingPropId || hasCardValue(p, page.properties[p.id]));
-  const emptyProps = props.filter(p => !shown.includes(p) && isCardEditable(p));
+  const emptyProps = props.filter(p => !shown.includes(p) && isCardEditable(p, tools?.get(p.id)));
   const idProps = shown.filter(p => p.type === 'id');
   const valueProps = shown.filter(p => p.type !== 'id');
+  const titleTool = titleProp ? tools?.get(titleProp.id) : undefined;
+  const titleEditable = titleProp ? isCardEditable(titleProp, titleTool) : false;
   const cell = (prop: SchemaProperty, cellClass = '') => (
-    <CardCell key={prop.id} prop={prop} page={page} databaseId={databaseId} wrap={wrap}
+    <CardCell key={prop.id} prop={prop} page={page} databaseId={databaseId} wrap={wrap} tools={tools}
       editing={editingPropId === prop.id} onEdit={edit} cardRef={cardRef} className={cellClass}>
       {hasCardValue(prop, page.properties[prop.id])
         ? <CardPropertyValue prop={prop} val={page.properties[prop.id]} page={page} databaseId={databaseId} wrap={wrap} />
@@ -82,7 +86,7 @@ export function CardBody({ page, title, icon, props, databaseId, wrap, className
               {title || <span className={cn('text-ink-muted font-medium')}>Untitled</span>}
             </button>
           )}
-          {titleProp && !editingTitle && (
+          {titleProp && !editingTitle && titleEditable && (
             <button type="button" onClick={() => edit(titleProp.id)} aria-label="Rename"
               className={cn('relative z-[1] shrink-0 rounded p-1 -m-0.5 text-ink-muted hover:text-ink-secondary hover:bg-hover-surface opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring-accent-muted outline-none transition-opacity [@media(hover:none)]:opacity-100')}>
               <Pencil className={cn('w-3 h-3')} aria-hidden="true" />

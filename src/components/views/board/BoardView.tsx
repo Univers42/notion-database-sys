@@ -25,7 +25,10 @@ import { resolvePageSize } from '../../../hooks/useViewPager';
 import { colorForPage } from '../../../lib/conditionalColor';
 import { buildManualRowOrderAt } from '../../../lib/manualRowOrder';
 import { groupPresetValue } from '../../../store/slices/storeHelpers';
+import { useColumnTools } from '../table/useColumnTools';
 import type { PropertyValue } from '../../../types/database';
+
+const EMPTY_PAGES = [] as const;
 
 /** Property types that can't form board columns (identity/derived/per-row-unique). */
 const BOARD_UNGROUPABLE = new Set(['title', 'relation', 'formula', 'rollup', 'id', 'files', 'created_time', 'last_edited_time']);
@@ -46,6 +49,8 @@ export function BoardView() {
   const { updatePageProperty, updateViewSettings, addPage, getPageTitle, openPage, getGroupedPages, getCellValue } = storeApi.getState();
   const view = activeViewId ? views[activeViewId] : null;
   const database = view ? databases[view.databaseId] : null;
+  const pages = view && database ? storeApi.getState().getPagesForView(view.id) : EMPTY_PAGES;
+  const tools = useColumnTools(database ?? undefined, pages);
   const globalFilters = useDashboardFilters();
   const canCreate = useCanCreateRecords();
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
@@ -215,6 +220,7 @@ export function BoardView() {
                     <BoardCard page={page} pageIdx={pageIdx}
                       cardPreview={cardPreview} cardSize={cardSize} wrapContent={wrapContent}
                       databaseId={database.id}
+                      tools={tools}
                       nonTitleGroupProps={nonTitleGroupProps} openPage={openPage}
                       getPageTitle={getPageTitle} onDragStart={handleDragStart}
                       accent={colorForPage(page, settings.conditionalColors, database.properties, getCellValue)?.accent ?? null} />
