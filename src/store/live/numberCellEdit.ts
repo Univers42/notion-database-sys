@@ -76,14 +76,13 @@ function isSameNumber(input: string, before: string | null): boolean {
 function commitHintedText(input: string, previous: unknown, tool: ColumnTool): NumberCommit {
   const before = String(previous ?? '');
   if (input === before) return { kind: 'unchanged' };
-  if (!input.trim()) return before.trim() ? { kind: 'write', value: '' } : { kind: 'unchanged' };
   const parsed = parseNumberText(input, numberRuleOf(tool, true));
   if (!parsed.ok || parsed.text === null) return { kind: 'write', value: input };
   // The editor opens on canonical text ("12.5" for a stored "12.50"): the same number
   // typed back is a reopen, not an edit, so the stored spelling stays.
   const was = parseNumberText(before, free);
   const same = was.ok && was.text !== null && compareNumberText(parsed.text, was.text) === 0;
-  return same ? { kind: 'unchanged' } : { kind: 'write', value: parsed.text };
+  return same ? { kind: 'unchanged' } : { kind: 'write', value: input };
 }
 
 export function commitNumberText(
