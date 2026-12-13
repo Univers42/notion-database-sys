@@ -14,7 +14,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore, useStoreApi } from '../store/dbms/hardcoded/useDatabaseStore';
 import type { PropertyType, SchemaProperty } from '../types/database';
-import { TOOL, resolveColumnTool, type ColumnTool } from '../store/live/columnTool';
+import { offersTextToggle, resolveColumnTool, type ColumnTool } from '../store/live/columnTool';
 import { columnViewStore } from '../store/live/columnViewStore';
 import { useColumnView } from '../store/live/useColumnView';
 import { FormulaEditorPanel } from './FormulaEditorPanel';
@@ -255,7 +255,7 @@ export function PropertyConfigPanel({
         <ActionButton icon={<WrapText className={cn("w-3.5 h-3.5")} />}
           label={viewSettings.wrapContent ? 'Unwrap content' : 'Wrap content'}
           onClick={() => { updateViewSettings(viewId, { wrapContent: !viewSettings.wrapContent }); onClose(); }} disabled={viewLocked} />
-        {tool && !tool.readOnly && (shown || tool.kind !== TOOL.text) && (
+        {offersTextToggle(property, tool, shown) && (
           <ActionButton icon={<Type className={cn("w-3.5 h-3.5")} />}
             label={shown ? "Use the column's tool" : 'Show as text'}
             onClick={() => columnViewStore.setAsText(databaseId, property.id, !shown)} />

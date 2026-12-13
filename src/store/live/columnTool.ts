@@ -36,6 +36,7 @@ export interface ColumnView {
 
 export interface ColumnTool {
   readonly shownAsText: boolean;
+  readonly loose: boolean;
   readonly kind: ToolKind;
   readonly family: FamilyName;
   readonly declared: string;
@@ -51,6 +52,12 @@ export interface ColumnTool {
   readonly hinted: boolean;
   /** The declared type name is not enforced by the engine, so the cell may hold any shape. */
   readonly advisory: boolean;
+}
+
+export function offersTextToggle(
+  property: Pick<SchemaProperty, 'type'>, tool: ColumnTool | null, shown: boolean,
+): boolean {
+  return property.type !== 'relation' && tool !== null && !tool.readOnly && (shown || tool.kind !== TOOL.text);
 }
 
 export interface ToolView {
@@ -129,19 +136,20 @@ function buildTool(
   let hinted = false;
   // A hint only upgrades text and plain numbers (kinds 0-3): a column the engine
   // already declares as a date, a choice or a blob keeps its declared tool.
-  if (view.asText && declaredKind !== TOOL.opaque) {
-    kind = TOOL.text;
-  } else if (view.mode === 'smart' && view.hint && declaredKind <= TOOL.float) {
+  if (view.mode === 'smart' && view.hint && declaredKind <= TOOL.float) {
     kind = kinds[familyIds.get(view.hint) ?? 0] ?? TOOL.text;
     hinted = true;
   }
+  const shownAsText = view.asText === true && kind !== TOOL.text && kind !== TOOL.opaque;
+  if (shownAsText) kind = TOOL.text;
   const { affinity, max_chars: maxChars = null, auto } = contract;
   // identity_always is generated and locked by the engine: it refuses edits the
   // same way an opaque value does (number cells already lock on engineOnly).
   const engineOnly = auto === 'identity_always';
   return Object.freeze({
     kind,
-    shownAsText: view.asText === true && kind !== declaredKind,
+    shownAsText,
+    loose: contract.loose === true,
     family: FAMILIES[id] ?? 'unknown',
     declared: nativeType?.trim().toLowerCase() ?? '',
     readOnly: kind === TOOL.opaque || engineOnly,
@@ -153,7 +161,7 @@ function buildTool(
     coerced: kind === TOOL.text && (affinity === 'integer' || affinity === 'real' || affinity === 'numeric'),
     auto: engineOnly || auto === 'rowid' || auto === 'identity',
     engineOnly,
-    hinted,
+    hinted: hinted && !view.asText,
     advisory: Boolean(affinity),
   });
 }

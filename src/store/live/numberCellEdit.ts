@@ -48,6 +48,7 @@ export function numberRuleOf(tool: ColumnTool, nullable: boolean): NumberRule {
 export function editableNumberText(value: unknown, tool: ColumnTool): string | null | undefined {
   if (typeof value === 'string' && !value.trim()) return null;
   const text = cellNumberText(value, tool.kind === TOOL.float);
+  if (tool.shownAsText && tool.loose && text !== undefined && text !== null) return String(value);
   if (isDeclaredYear(tool) && text === '0') return '0000';
   return text;
 }
@@ -89,6 +90,9 @@ export function commitNumberText(
   input: string, previous: unknown, tool: ColumnTool, nullable: boolean,
 ): NumberCommit {
   if (isLockedNumber(previous, tool)) return { kind: 'unchanged' };
+  if (tool.shownAsText && tool.loose) {
+    return input === String(previous ?? '') ? { kind: 'unchanged' } : { kind: 'write', value: input };
+  }
   if (tool.hinted) return commitHintedText(input, previous, tool);
   // Existing data is never rewritten by reopening it: SQLite can already hold more
   // decimals than the column declares, or text that is not a number at all.
