@@ -158,10 +158,13 @@ function canonicalForRule(decimal: Decimal, scale: number | null): string {
 }
 
 /** One arrow press. `text` is canonical (or null for an empty cell). */
-export function stepNumberText(text: string | null, direction: 1 | -1, rule: NumberRule): string {
+export function stepNumberText(
+  text: string | null, direction: 1 | -1, rule: NumberRule, emptyStart?: string,
+): string {
   const step = stepOf(rule.scale);
   if (text === null) {
-    const started = addStep({ value: 0n, scale: step.scale }, step, direction);
+    const started = emptyStart === undefined
+      ? addStep({ value: 0n, scale: step.scale }, step, direction) : decimalOf(emptyStart);
     return canonicalForRule(clampToRange(started, rule), rule.scale);
   }
   const current = decimalOf(text);

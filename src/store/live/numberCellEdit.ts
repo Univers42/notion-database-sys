@@ -39,8 +39,8 @@ export function numberRuleOf(tool: ColumnTool, nullable: boolean): NumberRule {
   if (!isNumberTool(tool)) return { ...free, nullable };
   const { kind, min, max } = tool;
   const scale = kind === TOOL.integer || kind === TOOL.year ? 0 : kind === TOOL.decimal ? tool.scale : null;
-  if (isDeclaredYear(tool) && min === null && max === null) {
-    return { scale, min: MYSQL_YEAR_RANGE.min, max: MYSQL_YEAR_RANGE.max, nullable, allowZero: true };
+  if (isDeclaredYear(tool)) {
+    return { scale, min: min ?? MYSQL_YEAR_RANGE.min, max: max ?? MYSQL_YEAR_RANGE.max, nullable, allowZero: true };
   }
   return { scale, min, max, nullable };
 }
@@ -106,12 +106,17 @@ export function commitNumberText(
 }
 
 export function stepTypedNumber(
-  input: string, direction: 1 | -1, tool: ColumnTool, nullable: boolean,
+  input: string, direction: 1 | -1, tool: ColumnTool, nullable: boolean, currentYear = new Date().getFullYear(),
 ): { text: string } | { reason: NumberRefusal } {
   const parsed = parseNumberText(input, free);
   if (!parsed.ok) return { reason: parsed.reason };
-  const next = stepNumberText(parsed.text, direction, numberRuleOf(tool, nullable));
-  return { text: isDeclaredYear(tool) && next === '0' ? '0000' : next };
+  if (parsed.text === null && tool.kind === TOOL.year) return { text: String(currentYear) };
+  const rule = numberRuleOf(tool, nullable);
+  // Zero is a typed YEAR sentinel outside the step interval.
+  if (rule.allowZero && rule.min !== null && parsed.text === '0') return { text: rule.min };
+  const next = stepNumberText(parsed.text, direction, rule.allowZero ? { ...rule, allowZero: false } : rule, '0');
+  if (parsed.text !== null && compareNumberText(parsed.text, next) === 0) return { reason: 'out_of_range' };
+  return { text: next };
 }
 
 export function inexactNumberText(raw: string): string | undefined {

@@ -22,6 +22,7 @@ import { validateTemporalTextInput } from '../../../../store/live/temporalCellEd
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
 import type { CellRendererProps } from '../CellRenderer';
+import { useHoldRepeat } from './useHoldRepeat';
 
 type Props = Readonly<{
   value: PropertyValue;
@@ -43,7 +44,6 @@ function useNumberEdit(props: Props) {
   const input = useRef<HTMLInputElement>(null);
   const committed = useRef(false);
   const rule = numberRuleOf(tool, nullable);
-
   function refuseMessage(message: string) {
     setInvalid(true);
     input.current?.setCustomValidity(message);
@@ -61,6 +61,7 @@ function useNumberEdit(props: Props) {
     const result = stepTypedNumber(local, direction, tool, nullable);
     if ('reason' in result) refuse(result.reason);
     else change(result.text);
+    return 'text' in result;
   }
   function finish(action: 'Enter' | 'Escape' | 'blur') {
     if (committed.current) return;
@@ -81,14 +82,15 @@ function useNumberEdit(props: Props) {
   return { input, local, readOnly, rule, invalid, change, step, finish };
 }
 
-function StepButtons({ step }: Readonly<{ step: (direction: 1 | -1) => void }>) {
+function StepButtons({ step }: Readonly<{ step: (direction: 1 | -1) => boolean }>) {
+  const up = useHoldRepeat(() => step(1));
+  const down = useHoldRepeat(() => step(-1));
   function button(direction: 1 | -1) {
     const Icon = direction === 1 ? ChevronUp : ChevronDown;
     return (
       <button type="button" tabIndex={-1} aria-label={direction === 1 ? 'Increase' : 'Decrease'}
-        className={cn('flex h-[10px] items-center text-ink-muted hover:text-hover-text-strong')}
-        onMouseDown={e => { e.preventDefault(); e.stopPropagation(); }}
-        onClick={e => { e.stopPropagation(); step(direction); }}>
+        className="flex h-[10px] touch-none items-center text-ink-muted hover:text-hover-text-strong"
+        {...(direction === 1 ? up : down)} onClick={e => { e.stopPropagation(); if (!e.detail) step(direction); }}>
         <Icon className={cn('w-3 h-3')} />
       </button>
     );
@@ -110,7 +112,6 @@ export function NumberStepInput(props: Props): React.ReactElement {
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   }, [input]);
-
   function keyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter' || e.key === 'Escape') {
       e.preventDefault();
@@ -122,7 +123,6 @@ export function NumberStepInput(props: Props): React.ReactElement {
       step(e.key === 'ArrowUp' ? 1 : -1);
     }
   }
-
   return (
     <div className={cn('flex items-center gap-1')}>
       <input ref={input} type="text" name="cell-value" data-writing-surface autoComplete="off"
