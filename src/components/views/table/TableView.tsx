@@ -180,20 +180,22 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
         {/* Its copy/cut/paste events bubble to the grid's handlers above. */}
         <textarea name="clipboard-sink" ref={clipboard.sinkRef} aria-hidden tabIndex={-1} value="" onChange={() => {}}
           className={cn("fixed top-0 left-0 w-px h-px opacity-0 pointer-events-none resize-none")} />
-        <div className="min-w-full">
+        <div className={cn("inline-block min-w-full")}>
         {/* Separate borders: collapsed ones are painted by the table as a whole,
             so each row the virtualizer swaps in repainted every visible row
             (12.9k → 3.2k paint ops over 25 scroll frames, measured). Row-level
             borders do not render in this model — they live on the cells.
-            table-fixed with explicit width + minWidth avoids automatic table
-            re-layout across all mounted rows on every scroll window move.
+            table-fixed: a moving row window does not re-measure every mounted row.
+            Width is the pixel sum and 100% only the minimum: a 100% width under an
+            inline database's max-content embed pushed it to its bleed limit (841 px
+            in a 720 px block, the inline-database visual test).
             role="presentation": the scroll box above is the grid, so the table only
             lays out and each row and cell states its own role. A native table under
             a grid is an invalid child to assistive tech (axe aria-required-children). */}
         <table role="presentation" data-table-style={tableStyle}
           style={{
-            width: '100%',
-            minWidth: visibleProps.reduce((sum, p) => sum + getColWidth(p.id), 0) + (showRowNumbers ? 40 : 0) + 80,
+            width: visibleProps.reduce((sum, p) => sum + getColWidth(p.id), 0) + (showRowNumbers ? 40 : 0) + 80,
+            minWidth: '100%',
           }}
           className={cn("odb-table table-fixed text-left border-separate border-spacing-0")}>
           <TableHeader
