@@ -27,7 +27,15 @@ export const TOOL = {
 export type ToolKind = (typeof TOOL)[keyof typeof TOOL];
 export type ColumnMode = 'raw' | 'smart';
 
+/** How one table's columns are presented. Never a type or a stored value. */
+export interface ColumnView {
+  readonly mode: ColumnMode;
+  /** Ids of the properties shown with the plain text tool. */
+  readonly asText: ReadonlySet<string>;
+}
+
 export interface ColumnTool {
+  readonly shownAsText: boolean;
   readonly kind: ToolKind;
   readonly family: FamilyName;
   readonly declared: string;
@@ -46,6 +54,25 @@ export interface ToolView {
   mode: ColumnMode;
   hint?: FamilyName;
   asText?: boolean;
+}
+
+const views = {
+  raw: [Object.freeze({ mode: 'raw', asText: false }), Object.freeze({ mode: 'raw', asText: true })],
+  smart: [Object.freeze({ mode: 'smart', asText: false }), Object.freeze({ mode: 'smart', asText: true })],
+} as const satisfies Record<ColumnMode, readonly [ToolView, ToolView]>;
+
+/** Every column's tool for one table. Properties without a type contract are absent. */
+export function columnTools(
+  properties: Readonly<Record<string, SchemaProperty>>,
+  view: ColumnView,
+): ReadonlyMap<string, ColumnTool> {
+  const tools = new Map<string, ColumnTool>();
+  const [normal, text] = views[view.mode];
+  for (const property of Object.values(properties)) {
+    const tool = resolveColumnTool(property, view.asText.has(property.id) ? text : normal);
+    if (tool) tools.set(property.id, tool);
+  }
+  return tools;
 }
 
 const familyIds = new Map<string, number>(FAMILIES.map((name, id) => [name, id]));
@@ -102,6 +129,7 @@ function buildTool(
   const { affinity, max_chars: maxChars = null } = contract;
   return Object.freeze({
     kind,
+    shownAsText: view.asText === true && kind !== declaredKind,
     family: FAMILIES[id] ?? 'unknown',
     declared: nativeType?.trim().toLowerCase() ?? '',
     readOnly: kind === TOOL.opaque,
@@ -117,6 +145,10 @@ function buildTool(
 }
 
 export function describeColumnTool(tool: ColumnTool): string {
+  if (tool.shownAsText) {
+    const declaredKind = kinds[familyIds.get(tool.family) ?? 0] ?? TOOL.text;
+    return `${labels[declaredKind]}, shown as text`;
+  }
   const parts: string[] = [labels[tool.kind]];
   if (tool.maxChars !== null) {
     const suffix = tool.hardCap ? '' : ' (not enforced by the database)';

@@ -16,6 +16,7 @@ import { LiveNewButton, LiveNewRowDialog } from './LiveNewRowDialog';
 import { useLiveNewRow } from './useLiveNewRow';
 import { PropertyConfigPanel } from '../../PropertyConfigPanel';
 import { FormulaEditorPanel } from '../../FormulaEditorPanel';
+import { useColumnTools } from './useColumnTools';
 import { TableHeader } from './TableHeader';
 import { TableGroupRows, renderPageRows } from './TableGroupRows';
 import { TableRowContextMenu } from './TableRowContextMenu';
@@ -60,6 +61,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
     virtual,
   } = useTableViewState();
 
+  const tools = useColumnTools(database ?? undefined);
   const subItems = useSubItems();
   const newRowClass = cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent");
   const liveNewRow = useLiveNewRow(database);
@@ -188,6 +190,7 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
             a grid is an invalid child to assistive tech (axe aria-required-children). */}
         <table role="presentation" data-table-style={tableStyle} className={cn("odb-table min-w-full text-left border-separate border-spacing-0")}>
           <TableHeader
+            tools={tools}
             visibleProps={visibleProps} showRowNumbers={showRowNumbers}
             showVerticalLines={showVerticalLines} getColWidth={getColWidth}
             resizingCol={resizingCol} handleResizeStart={handleResizeStart}

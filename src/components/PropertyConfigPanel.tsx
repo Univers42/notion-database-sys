@@ -14,6 +14,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore, useStoreApi } from '../store/dbms/hardcoded/useDatabaseStore';
 import type { PropertyType, SchemaProperty } from '../types/database';
+import { TOOL, resolveColumnTool } from '../store/live/columnTool';
+import { columnViewStore } from '../store/live/columnViewStore';
+import { useColumnView } from '../store/live/useColumnView';
 import { FormulaEditorPanel } from './FormulaEditorPanel';
 import { ButtonEditorPanel } from './ButtonEditorPanel';
 import { RelationEditorPanel } from './RelationEditorPanel';
@@ -24,7 +27,7 @@ import { ActionButton, PropertyIconButton, IdFormatConfig, TYPE_OPTIONS, getProp
 import {
   ArrowUp, ArrowDown, Filter, Group, EyeOff, PanelLeftClose,
   PanelRightClose, Trash2, ChevronRight, Sigma, GitBranch, ExternalLink,
-  Copy, WrapText,
+  Copy, Type, WrapText,
   MousePointerClick,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
@@ -50,6 +53,9 @@ export function PropertyConfigPanel({ property: propertySnapshot, databaseId, vi
   // every page edit anywhere. The click handler captures a snapshot; read the
   // live property so a type change (or any schema edit) reflects immediately.
   const property = useDatabaseStore(s => s.databases[databaseId]?.properties[propertySnapshot.id]) ?? propertySnapshot;
+  const { mode, asText } = useColumnView(databaseId);
+  const shown = asText.has(property.id);
+  const tool = resolveColumnTool(property, { mode, asText: shown });
   const viewSettings = useDatabaseStore(s => s.views[viewId]?.settings) ?? {};
   // A locked view keeps its sort, filter and columns; a locked database also its
   // schema. The store refuses those writes; here they read as locked, not broken.
@@ -246,6 +252,11 @@ export function PropertyConfigPanel({ property: propertySnapshot, databaseId, vi
         <ActionButton icon={<WrapText className={cn("w-3.5 h-3.5")} />}
           label={viewSettings.wrapContent ? 'Unwrap content' : 'Wrap content'}
           onClick={() => { updateViewSettings(viewId, { wrapContent: !viewSettings.wrapContent }); onClose(); }} disabled={viewLocked} />
+        {tool && !tool.readOnly && (shown || tool.kind !== TOOL.text) && (
+          <ActionButton icon={<Type className={cn("w-3.5 h-3.5")} />}
+            label={shown ? "Use the column's tool" : 'Show as text'}
+            onClick={() => columnViewStore.setAsText(databaseId, property.id, !shown)} />
+        )}
       </div>
 
       <div className={cn("h-px bg-surface-tertiary")} />

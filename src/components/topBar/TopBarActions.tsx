@@ -15,6 +15,7 @@ import {
   Plus, Search, Filter, ArrowUpDown, Settings2,
   Maximize2, Zap, ChevronDown,
 } from 'lucide-react';
+import { ColumnModeSwitch } from './ColumnModeSwitch';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { ExtraActionsMenu } from './MenuComponents';
 import { DataSourceIndicator } from './MountSourceBadge';
@@ -106,6 +107,7 @@ export function TopBarActions({
   };
   return (
     <div className={cn("odb-topbar-actions flex items-center gap-0.5 shrink-0")}>
+      {mount && <ColumnModeSwitch databaseId={databaseId} />}
       <button ref={filterBtnRef} aria-label="Filter" title={locked ? LOCKED_HINT : 'Filter'} disabled={locked}
         onClick={() => {
           if (filters.length === 0) { setShowFilterPropertyPicker(!showFilterPropertyPicker); setShowFilterPanel(false); setShowAdvancedFilter(false); }

@@ -12,7 +12,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { describeColumnTool, resolveColumnTool } from '../../../store/live/columnTool';
+import { describeColumnTool, type ColumnTool } from '../../../store/live/columnTool';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import type { SchemaProperty, PropertyType } from '../../../types/database';
 import { CURSORS } from '../../ui/cursors';
@@ -27,9 +27,8 @@ import { MIN_COL_WIDTH } from './useColumnResize';
 import { anchoredPanelFrame, type AnchoredFrame } from '../../../utils/geometry';
 import { cn } from '../../../utils/cn';
 
-const RAW_VIEW = { mode: 'raw' } as const;
-
 interface TableHeaderProps {
+  tools: ReadonlyMap<string, ColumnTool>;
   visibleProps: SchemaProperty[];
   showRowNumbers: boolean;
   showVerticalLines: boolean;
@@ -51,7 +50,7 @@ interface TableHeaderProps {
 
 /** Renders the table header with column controls, drag reordering, resize handles, and property management. */
 export function TableHeader({
-  visibleProps, showRowNumbers, showVerticalLines, getColWidth,
+  tools, visibleProps, showRowNumbers, showVerticalLines, getColWidth,
   resizingCol, handleResizeStart, dragColId, setDragColId,
   viewId, databaseId, searchQuery, setSearchQuery,
   filteredVisible, filteredHidden, onHeaderClick, onPropertyCreated,
@@ -108,7 +107,7 @@ export function TableHeader({
           <th role="columnheader" className={cn("w-10 min-w-10 px-2 py-2 text-xs font-medium text-ink-muted border-r border-line bg-surface-secondary text-center")}>#</th>
         )}
         {visibleProps.map(prop => {
-          const tool = resolveColumnTool(prop, RAW_VIEW);
+          const tool = tools.get(prop.id);
           // A resize drag rewrites this width in place through data-col (useColumnResize).
           const width = `${getColWidth(prop.id)}px`;
           return (
