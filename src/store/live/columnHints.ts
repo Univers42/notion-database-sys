@@ -12,6 +12,7 @@
 
 import type { Page, SchemaProperty } from '../../component/types';
 import type { FamilyName } from './columnTool';
+import { parseTemporalText, type TextParts } from './temporalText';
 
 export type ColumnHints = ReadonlyMap<string, FamilyName>;
 export const noHints: ColumnHints = new Map();
@@ -58,7 +59,35 @@ function sampleColumn(id: string, pages: readonly Page[]): { shape: Shape; count
   return shape && { shape, count };
 }
 
+const TEMPORAL_FAMILY: Readonly<Partial<Record<TextParts, FamilyName>>> = {
+  date: 'date',
+  year_month: 'date',
+  date_time: 'datetime',
+  time: 'time',
+};
+
+function sampleTemporal(id: string, pages: readonly Page[]): FamilyName | undefined {
+  let parts: TextParts | undefined;
+  let count = 0;
+  const limit = Math.min(pages.length, HINT_SAMPLE);
+  for (let index = 0; index < limit; index++) {
+    const value: unknown = pages[index]?.properties[id];
+    if (value === null || value === undefined) continue;
+    if (typeof value !== 'string') return undefined;
+    if (blank.test(value)) continue;
+    const parsed = parseTemporalText(value);
+    if (!parsed) return undefined;
+    if (parts === undefined) parts = parsed.shape.parts;
+    else if (parsed.shape.parts !== parts) return undefined;
+    count++;
+  }
+  if (count < HINT_MIN_VALUES || parts === undefined) return undefined;
+  return TEMPORAL_FAMILY[parts];
+}
+
 function hintOf(property: SchemaProperty, pages: readonly Page[]): FamilyName | undefined {
+  const temporal = sampleTemporal(property.id, pages);
+  if (temporal) return temporal;
   const sample = sampleColumn(property.id, pages);
   if (!sample || sample.count < HINT_MIN_VALUES) return undefined;
   const named = words(property.name ?? '');
@@ -68,10 +97,12 @@ function hintOf(property: SchemaProperty, pages: readonly Page[]): FamilyName | 
 }
 
 // Caveat: a guess from at most HINT_SAMPLE loaded rows, and from the column name. A count
-// named like nothing in codeWords gets a stepper even when it is really a code; a value
-// further down that is not a number is not seen. Leading zeros ("007", "01234") never
-// match, so zip codes stay text even when unnamed. The escape hatch is "Show as text" on
-// the column; nothing is refused on a guessed column (see commitNumberText).
+// named like nothing in codeWords gets a stepper even when it is really a code; a column
+// of HH:MM texts that are really scores or durations gets the time tool (a value like
+// 90:15 does not parse, so one such value removes the hint); a value further down that is
+// not a number or date is not seen. Leading zeros ("007", "01234") never match, so zip
+// codes stay text even when unnamed. The escape hatch is "Show as text" on the column;
+// nothing is refused on a guessed column (see commitNumberText).
 export function hintColumns(
   properties: Readonly<Record<string, SchemaProperty>>, pages: readonly Page[],
 ): ColumnHints {

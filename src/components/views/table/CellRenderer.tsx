@@ -12,6 +12,7 @@
 
 import React from 'react';
 import { usesNumberEditor } from '../../../store/live/numberCellEdit';
+import { usesTemporalEditor } from '../../../store/live/temporalCellEdit';
 import type { ColumnTool } from '../../../store/live/columnTool';
 import type { SchemaProperty, Page, PropertyValue } from '../../../types/database';
 import type { DatabaseStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
@@ -40,6 +41,7 @@ import {
   renderCustom,
 } from './cellRenderers';
 import { AutofillSelectCell } from './cellRenderers/AutofillCellRenderer';
+import { TemporalCellEditor } from './cellRenderers/TemporalCellEditor';
 import { cn } from '../../../utils/cn';
 import { safeString } from '../../../utils/safeString';
 import { isLiveDatabaseId } from '../../../store/live/liveTypes';
@@ -68,6 +70,9 @@ export interface CellRendererProps {
 /** Dispatches cell rendering based on property type. */
 export function renderCellContent(props: CellRendererProps): React.ReactNode {
   const { prop, value, page, wrapContent } = props;
+  if (props.isEditing && props.editSeed === undefined && usesTemporalEditor(prop.type, props.tool, value)) {
+    return <TemporalCellEditor {...props} />;
+  }
   if (props.isEditing && usesNumberEditor(prop.type, props.tool)) {
     return renderNumberTool({ ...props, tool: props.tool });
   }
