@@ -35,12 +35,22 @@ import { InlineInput } from './InlineInput';
 /** Live cells keep engine NULL and '' apart: NULL draws the muted word NULL,
  *  '' draws nothing. Returns undefined when the legacy rendering applies
  *  (non-live table, or a value that is neither NULL nor ''). */
+const NULL_CELL = <span className="text-ink-muted">NULL</span>;
+const EMPTY_CELL = <span className="text-ink-muted">Empty</span>;
+
 export function liveNullOrBlank(value: PropertyValue, databaseId: string): React.ReactNode | undefined {
   if (!isLiveDatabaseId(databaseId)) return undefined;
-  if (value === null) return <span className={cn("text-ink-muted")}>NULL</span>;
+  if (value === null) return NULL_CELL;
   if (value === '') return null;
   return undefined;
 }
+
+const OPEN_ICON = <ArrowUpRight className="w-3 h-3" />;
+// The doubled space is the markup live-null-empty.test.ts pins for non-live cells.
+const TEXT_CELL_TRUNCATE = 'text-sm text-ink min-h-[20px] flex-1 min-w-0  truncate max-w-full';
+const TEXT_CELL_WRAP = 'text-sm text-ink min-h-[20px] flex-1 min-w-0  whitespace-pre-wrap break-words';
+const TITLE_CELL_TRUNCATE = 'text-sm text-ink min-h-[20px] flex-1 min-w-0 font-medium truncate max-w-full';
+const TITLE_CELL_WRAP = 'text-sm text-ink min-h-[20px] flex-1 min-w-0 font-medium whitespace-pre-wrap break-words';
 
 /** Renders a title or text cell with inline editing and an "Open" button for title type. */
 export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
@@ -52,17 +62,23 @@ export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
     );
   }
   const liveCell = liveNullOrBlank(value, databaseId);
-  return (
-    <div className={cn("flex items-center gap-1")}>
-      <div className={cn(`text-sm text-ink min-h-[20px] flex-1 min-w-0 ${prop.type === 'title' ? 'font-medium' : ''} ${wrapContent ? 'whitespace-pre-wrap break-words' : 'truncate max-w-full'}`)}>
-        {liveCell !== undefined ? liveCell : (value || <span className={cn("text-ink-muted")}>Empty</span>)}
+  const content = liveCell !== undefined ? liveCell : (value || EMPTY_CELL);
+  if (prop.type !== 'title') {
+    return (
+      <div className="flex items-center gap-1">
+        <div className={wrapContent ? TEXT_CELL_WRAP : TEXT_CELL_TRUNCATE}>{content}</div>
       </div>
-      {prop.type === 'title' && (
-        <button tabIndex={-1} className={cn("shrink-0 flex items-center gap-0.5 text-[10px] font-medium text-accent-text-soft bg-accent-soft hover:bg-hover-accent-muted px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap")}
-          onClick={e => { e.stopPropagation(); onOpenPage(page.id); }}>
-          <ArrowUpRight className={cn("w-3 h-3")} /> OPEN
-        </button>
-      )}
+    );
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <div className={wrapContent ? TITLE_CELL_WRAP : TITLE_CELL_TRUNCATE}>
+        {content}
+      </div>
+      <button tabIndex={-1} className="shrink-0 flex items-center gap-0.5 text-[10px] font-medium text-accent-text-soft bg-accent-soft hover:bg-hover-accent-muted px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap"
+        onClick={e => { e.stopPropagation(); onOpenPage(page.id); }}>
+        {OPEN_ICON} OPEN
+      </button>
     </div>
   );
 }

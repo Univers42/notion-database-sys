@@ -28,7 +28,7 @@ const ITEM = 'flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer w-full 
 
 /** Footer row: one Calculate menu per visible column. It draws no column lines:
  *  its labels show on hover only, so a line was all a reader saw under New. */
-export function TableCalculationRow({
+export const TableCalculationRow = React.memo(function TableCalculationRow({
   viewId, pages, visibleProps, calculations, getColWidth, showRowNumbers,
 }: Readonly<TableCalculationRowProps>) {
   const storeApi = useStoreApi();
@@ -68,7 +68,7 @@ export function TableCalculationRow({
       </tr>
     </tfoot>
   );
-}
+});
 
 interface CalculationMenuProps {
   prop: SchemaProperty;

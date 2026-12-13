@@ -72,7 +72,7 @@ function fillRange(fillDrag: FillDragState | null): [number, number] {
  *  pointer move, so rows receive the range test's stable scalars instead. */
 function renderPageRow(
   page: Page, rowIdx: number, props: RenderPageRowsProps, [fillMin, fillMax]: [number, number],
-  measure: { ref?: (el: HTMLTableRowElement | null) => void; index?: number },
+  measure: { ref?: (el: HTMLTableRowElement | null) => void; index?: number; key?: React.Key },
 ) {
   const { focusedCell, editingCell, fillDrag, selection } = props;
   const inFillRange = fillDrag !== null
@@ -80,7 +80,7 @@ function renderPageRow(
   const inSelection = selection?.rowIds.has(page.id) ?? false;
   return (
     <MemoTableRow
-      key={page.id}
+      key={measure.key ?? page.id}
       page={page}
       rowIdx={rowIdx}
       tools={props.tools}
@@ -138,9 +138,19 @@ export function renderPageRows(
   renderAfterRow?: (page: Page) => React.ReactNode,
 ) {
   const range = fillRange(props.fillDrag);
+  // Fixed-height rows reuse their <tr> by window slot: a fast scroll rewrites
+  // the mounted rows in place instead of unmounting and mounting each one. The
+  // row being edited keeps its own key, so its editor (and the draft typed in
+  // it) stays mounted while the window moves under it.
+  const recycle = !measureRow;
+  const editingPageId = props.editingCell?.pageId;
   return rowPages.map((page, i) => {
-    const row = renderPageRow(page, globalOffset + i, props, range, { ref: measureRow });
+    const rowIdx = globalOffset + i;
     const after = renderAfterRow?.(page);
+    const row = renderPageRow(page, rowIdx, props, range, {
+      ref: measureRow,
+      key: recycle && !after && page.id !== editingPageId ? `slot:${i}` : page.id,
+    });
     return after ? <React.Fragment key={page.id}>{row}{after}</React.Fragment> : row;
   });
 }

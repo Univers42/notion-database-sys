@@ -19,19 +19,24 @@
  * exact heights; fixed AND wrap rows stay aligned with no estimate drift.
  */
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { observeCurrentElementOffset } from '../../../lib/virtualScroll';
+import { attachFixedScroll, type FixedScrollState } from './fixedTableScroll';
+import { computeFixedWindow, sameFixedWindow, type FixedWindow } from './fixedTableWindow';
 
 const ROW_ESTIMATE_PX = 34;
-// Overscan buys ~2 viewports of pre-rendered rows so a fast wheel/drag scroll
-// doesn't outrun the render and flash blank rows on a thousand-row table.
-const OVERSCAN_ROWS = 24;
+// Measured rows scroll on the compositor, which paints before React renders:
+// ~2 viewports of overscan keep a fast wheel/drag from flashing blank rows.
+const MEASURED_OVERSCAN_ROWS = 24;
 
 interface TableVirtualizerArgs {
   count: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   enabled: boolean;
+  /** When set, all rows share this fixed pixel height so ResizeObserver is skipped. */
+  fixedRowHeight?: number;
 }
 
 export interface TableVirtual {
@@ -103,19 +108,77 @@ function useScrollFrame(scrollRef: RefObject<HTMLDivElement | null>, enabled: bo
   return frame;
 }
 
+/**
+ * Direct rAF-coalesced wheel + scroll windowing for bounded fixed-height tables.
+ * Intercepting wheel avoids the 1-frame compositor-vs-React lag where tanstack's
+ * scroll listener only runs after the browser already painted the new scrollTop.
+ */
+function useFixedScrollWindow(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+  count: number,
+  rowHeight: number,
+  scrollMargin: number,
+) {
+  const [win, setWin] = useState<FixedWindow>(() => computeFixedWindow(0, 600, scrollMargin, count, rowHeight));
+  const winRef = useRef(win);
+  winRef.current = win;
+  const stateRef = useRef<FixedScrollState & { count: number; scrollMargin: number }>({ targetTop: 0, frame: 0, count, rowHeight, scrollMargin });
+  stateRef.current.count = count;
+  stateRef.current.rowHeight = rowHeight;
+  stateRef.current.scrollMargin = scrollMargin;
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!enabled || !el) return;
+    return attachFixedScroll(el, stateRef.current, (top, sync) => {
+      const next = computeFixedWindow(top, el.clientHeight, stateRef.current.scrollMargin, stateRef.current.count, stateRef.current.rowHeight);
+      if (sameFixedWindow(winRef.current, next)) return;
+      winRef.current = next;
+      if (sync) flushSync(() => setWin(next));
+      else setWin(next);
+    });
+  }, [scrollRef, enabled]);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!enabled || !el) return;
+    const next = computeFixedWindow(el.scrollTop, el.clientHeight, scrollMargin, count, rowHeight);
+    if (!sameFixedWindow(winRef.current, next)) {
+      winRef.current = next;
+      setWin(next);
+    }
+  }, [scrollRef, enabled, count, rowHeight, scrollMargin]);
+
+  const scrollToIndex = useCallback((index: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const top = scrollMargin + index * rowHeight;
+    if (top < el.scrollTop + scrollMargin) el.scrollTop = Math.max(0, top - scrollMargin);
+    else if (top + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + rowHeight - el.clientHeight;
+  }, [scrollRef, scrollMargin, rowHeight]);
+
+  return { ...win, scrollToIndex };
+}
+
 /** Windowed range + spacer paddings for the ungrouped table body. */
-export function useTableVirtualizer({ count, scrollRef, enabled }: TableVirtualizerArgs): TableVirtual {
+export function useTableVirtualizer({ count, scrollRef, enabled, fixedRowHeight }: TableVirtualizerArgs): TableVirtual {
   const hasResizeObserver = typeof ResizeObserver !== 'undefined';
   const frame = useScrollFrame(scrollRef, enabled);
   const scrollMargin = frame.margin;
+  const rowHeight = fixedRowHeight ?? ROW_ESTIMATE_PX;
+  const useFixed = Boolean(enabled && fixedRowHeight && (!frame.scroller || frame.scroller === scrollRef.current));
+  const fixed = useFixedScrollWindow(scrollRef, useFixed, count, rowHeight, scrollMargin);
   const virtualizer = useVirtualizer<HTMLElement, HTMLTableRowElement>({
-    count: enabled ? count : 0,
+    count: enabled && !useFixed ? count : 0,
     getScrollElement: () => frame.scroller ?? scrollRef.current,
-    estimateSize: () => ROW_ESTIMATE_PX,
-    overscan: OVERSCAN_ROWS,
+    estimateSize: () => rowHeight,
+    overscan: MEASURED_OVERSCAN_ROWS,
     scrollMargin,
     observeElementOffset: observeCurrentElementOffset,
   });
+
+  if (useFixed) return fixed;
 
   const items = virtualizer.getVirtualItems();
   if (!enabled || items.length === 0) {
@@ -130,6 +193,6 @@ export function useTableVirtualizer({ count, scrollRef, enabled }: TableVirtuali
     firstIndex: items[0].index,
     lastIndex: items[items.length - 1].index,
     scrollToIndex: virtualizer.scrollToIndex,
-    measureRow: hasResizeObserver ? virtualizer.measureElement : undefined,
+    measureRow: !fixedRowHeight && hasResizeObserver ? virtualizer.measureElement : undefined,
   };
 }

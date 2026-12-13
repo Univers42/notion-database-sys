@@ -49,7 +49,7 @@ interface TableHeaderProps {
 }
 
 /** Renders the table header with column controls, drag reordering, resize handles, and property management. */
-export function TableHeader({
+export const TableHeader = React.memo(function TableHeader({
   tools, visibleProps, showRowNumbers, showVerticalLines, getColWidth,
   resizingCol, handleResizeStart, dragColId, setDragColId,
   viewId, databaseId, searchQuery, setSearchQuery,
@@ -189,7 +189,7 @@ export function TableHeader({
         {/* w-full: this last column takes the table's slack. Without it the
             min-w-full table stretched the property columns past their set
             widths, so a resize edge lagged the pointer (+24 px for +80 px). */}
-        <th role="columnheader" className={cn("w-full px-2 py-2 text-left bg-surface-secondary")}>
+        <th role="columnheader" className={cn("min-w-10 px-2 py-2 text-left bg-surface-secondary")}>
           <Popover.Root>
             <Popover.Trigger asChild>
               <button aria-label="Column options" className={cn("flex h-6 w-6 min-h-[24px] min-w-[24px] items-center justify-center rounded text-ink-muted hover:bg-hover-surface3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)] transition-colors")}><MoreHorizontal className={cn("w-4 h-4")} /></button>
@@ -247,4 +247,4 @@ export function TableHeader({
       </tr>
     </thead>
   );
-}
+});

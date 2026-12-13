@@ -143,6 +143,7 @@ export function useTableViewState() {
     count: groupLayout ? groupLayout.items.length : displayedPages.length,
     scrollRef: tableRef,
     enabled: true,
+    fixedRowHeight: !wrapContent && !groupLayout ? (tableStyle === 'minimal' ? 36 : 34) : undefined,
   });
   const scrollToRow = groupLayout
     ? (rowIdx: number) => virtual.scrollToIndex(groupLayout.itemIndexOfRow[rowIdx] ?? rowIdx)
@@ -264,10 +265,10 @@ export function useTableViewState() {
   const handleRowMenu = useCallback((pageId: string, x: number, y: number) => { setRowMenu({ pageId, x, y }); }, []);
   const handlePropertyConfig = useCallback((prop: SchemaProperty, position: { top: number; left: number }) => { setConfigPanel({ prop, position }); }, []);
 
-  const handleHeaderClick = (e: React.MouseEvent, prop: SchemaProperty) => {
+  const handleHeaderClick = useCallback((e: React.MouseEvent, prop: SchemaProperty) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setConfigPanel({ prop, position: { top: rect.bottom + 4, left: rect.left } });
-  };
+  }, []);
 
   const toggleGroup = (groupId: string) => {
     setCollapsedGroups(prev => {

@@ -90,6 +90,10 @@ const DROP_ZONE_CLASS: Record<RowDropZone, string> = {
   nest: 'shadow-[inset_0_0_0_2px_var(--color-accent)]',
 };
 
+const RESIZE_CELL_CLASS = '[[data-col-resizing]_&]:[content-visibility:auto] [[data-col-resizing]_&]:[contain-intrinsic-size:auto_20px]';
+const GRIP_ICON = <GripHandleIcon className="w-[10px] h-[14px]" />;
+const MORE_ICON = <MoreHorizontal className="w-3.5 h-3.5" />;
+
 /** Cell frame classes. Editing keeps the frame but drops the selection tint,
  *  so a cell being typed into no longer looks the same as a selected one. */
 function focusRingClass(isFocused: boolean, inFillRange: boolean, isEditing: boolean): string {
@@ -130,7 +134,7 @@ function RowControls({ pageId, canReorder, canMove, subItems, expanded, floating
           className={cn("shrink-0 flex h-6 w-6 min-h-[24px] min-w-[24px] items-center justify-center rounded text-ink-muted hover:text-hover-text hover:bg-hover-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)] cursor-grab active:cursor-grabbing")}
           onDragStart={e => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onRowDragStart?.(pageId); }}
           onDragEnd={e => { e.stopPropagation(); onRowDragEnd?.(); }}>
-          <GripHandleIcon className={cn("w-[10px] h-[14px]")} />
+          {GRIP_ICON}
         </button>
       )}
       {subItems && (
@@ -178,11 +182,38 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
       floating={!showRowNumbers} onRowDragStart={props.onRowDragStart} onRowDragEnd={props.onRowDragEnd} />
   );
 
+  const propById = React.useMemo(() => {
+    const map = new Map<string, SchemaProperty>();
+    for (const p of visibleProps) map.set(p.id, p);
+    return map;
+  }, [visibleProps]);
+
+  const cellFromEvent = (e: React.MouseEvent<HTMLTableRowElement>) => {
+    const td = (e.target as HTMLElement | null)?.closest<HTMLTableCellElement>('td[data-col]');
+    const propId = td?.getAttribute('data-col');
+    return propId ? propById.get(propId) : undefined;
+  };
+
   return (
     <tr ref={props.measureRef} data-row-idx={rowIdx} data-index={props.virtualIndex ?? rowIdx} data-page-id={page.id}
       role="row"
-      className={cn(`group transition-colors duration-100 hover:bg-hover-surface-soft ${props.dropZone ? DROP_ZONE_CLASS[props.dropZone] : ''}`)}
+      className={props.dropZone ? `group hover:bg-hover-surface-soft ${DROP_ZONE_CLASS[props.dropZone]}` : 'group hover:bg-hover-surface-soft'}
       style={props.tint ? { backgroundColor: props.tint } : undefined}
+      onMouseDown={e => {
+        if (e.button !== 0) return;
+        const prop = cellFromEvent(e);
+        if (prop) onCellMouseDown(page.id, prop.id, e.shiftKey);
+      }}
+      onClick={e => {
+        if (locked) return;
+        const prop = cellFromEvent(e);
+        if (prop) onCellClick(page.id, prop.id, prop.type, page.properties[prop.id], e.shiftKey);
+      }}
+      onDoubleClick={e => {
+        if (locked) return;
+        const prop = cellFromEvent(e);
+        if (prop) onCellDoubleClick(page.id, prop.id, prop.type);
+      }}
       onDragOver={acceptsDrop ? e => { const zone = zoneAt(e); if (zone) { e.preventDefault(); props.onRowDragOver?.(page.id, zone); } } : undefined}
       onDrop={acceptsDrop ? e => { const zone = zoneAt(e); if (zone) { e.preventDefault(); props.onRowDrop?.(page.id, zone); } } : undefined}>
       {/* The leading gutter is a real column only with row numbers; otherwise
@@ -221,15 +252,12 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
             id={cellDomId(databaseId, page.id, prop.id)}
             role="gridcell"
             aria-selected={isFocused || inSelection}
-            className={cn(`${colIdx === 0 ? firstCellPadding : 'pl-3'} pr-3 py-1.5 ${cellBorder} border-b border-line ${isFocused ? 'overflow-visible' : 'overflow-hidden'} ${wrapContent ? 'align-top' : 'align-middle'} relative ${ring}`)}
+            className={`${colIdx === 0 ? firstCellPadding : 'pl-3'} pr-3 py-1.5 ${cellBorder} border-b border-line ${isFocused ? 'overflow-visible' : 'overflow-hidden'} ${wrapContent ? 'align-top' : 'align-middle'} relative ${ring}`}
             style={{
               width, minWidth: width, maxWidth: width,
               cursor: cellCursor,
             }}
-            onMouseDown={e => { if (e.button === 0) onCellMouseDown(page.id, prop.id, e.shiftKey); }}
-            onMouseEnter={() => onCellMouseEnter(page.id, prop.id)}
-            onClick={e => { if (!locked) onCellClick(page.id, prop.id, prop.type, value, e.shiftKey); }}
-            onDoubleClick={() => { if (!locked) onCellDoubleClick(page.id, prop.id, prop.type); }}>
+            onMouseEnter={() => onCellMouseEnter(page.id, prop.id)}>
             {/* A wide table scrolls most columns out of view, yet every repaint
                 still recorded their cells: a column resize dropped 1 frame in 4
                 (31/118 > 16.7 ms on live). Skipping offscreen contents: 3/118.
@@ -240,7 +268,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
                 clips its editor.
                 Caveat: during a drag a wrapped cell off screen counts as 20 px
                 tall, so a row can change height until the drag ends. */}
-            <div className={cn(isFocused || isEditing ? undefined : '[[data-col-resizing]_&]:[content-visibility:auto] [[data-col-resizing]_&]:[contain-intrinsic-size:auto_20px]')}>
+            <div className={isFocused || isEditing ? undefined : RESIZE_CELL_CLASS}>
               {renderCellContent(cellProps)}
             </div>
             {colIdx === 0 && !showRowNumbers && !isEditing && controls}
@@ -258,7 +286,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
       <td role="gridcell" className={cn("border-b border-line px-1")}>
         <button aria-label="Row options" tabIndex={-1} className={cn("p-1 min-h-[24px] min-w-[24px] text-ink-muted hover:text-hover-text opacity-0 group-hover:opacity-100 rounded hover:bg-hover-surface2")}
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onRowMenu(page.id, r.left, r.bottom); }}>
-          <MoreHorizontal className={cn("w-3.5 h-3.5")} />
+          {MORE_ICON}
         </button>
       </td>
       <td role="gridcell" className={cn("border-b border-line")} />
