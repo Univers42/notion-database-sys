@@ -125,6 +125,13 @@ export function resolveColumnTool(property: Property, view: ToolView): ColumnToo
   return tool;
 }
 
+function decimalLimit({ precision, scale }: NonNullable<Property['typeContract']>): string | null {
+  if (precision === undefined || scale === undefined) return null;
+  if (!Number.isInteger(precision) || !Number.isInteger(scale) || scale < 0 || scale > precision) return null;
+  const whole = '9'.repeat(precision - scale) || '0';
+  return scale === 0 ? whole : whole + '.' + '9'.repeat(scale);
+}
+
 function buildTool(
   contract: NonNullable<Property['typeContract']>,
   nativeType: string | undefined,
@@ -142,6 +149,7 @@ function buildTool(
   }
   const shownAsText = view.asText === true && kind !== TOOL.text && kind !== TOOL.opaque;
   if (shownAsText) kind = TOOL.text;
+  const limit = kind === TOOL.decimal && !hinted ? decimalLimit(contract) : null;
   const { affinity, max_chars: maxChars = null, auto } = contract;
   // identity_always is generated and locked by the engine: it refuses edits the
   // same way an opaque value does (number cells already lock on engineOnly).
@@ -153,8 +161,8 @@ function buildTool(
     family: FAMILIES[id] ?? 'unknown',
     declared: nativeType?.trim().toLowerCase() ?? '',
     readOnly: kind === TOOL.opaque || engineOnly,
-    min: contract.min ?? null,
-    max: contract.max ?? null,
+    min: contract.min ?? (limit === null ? null : `-${limit}`),
+    max: contract.max ?? limit,
     scale: kind === TOOL.integer ? 0 : kind === TOOL.decimal ? contract.scale ?? null : null,
     maxChars,
     hardCap: maxChars !== null && contract.enforced === true,
