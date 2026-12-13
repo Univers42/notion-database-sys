@@ -31,7 +31,7 @@ import { canEditRow } from './rowLock';
 const NO_GROUPS: readonly GroupData[] = [];
 
 /** Encapsulates all state, memos, and callbacks for the TableView component. */
-export function useTableViewState() {
+export function useTableViewState(toolsRef?: React.RefObject<ReadonlyMap<string, import('../../../store/live/columnTool').ColumnTool>>) {
   const subItems = useSubItems();
   const activeViewId = useActiveViewId();
   const views = useDatabaseStore(s => s.views);
@@ -97,7 +97,6 @@ export function useTableViewState() {
   // windows the flat, ungrouped list — the common case the top/bottom nav drive.
   const pager = useViewPager(pages, view?.settings?.loadLimit, activeViewId);
   const displayedPages = pager.items;
-
 
   const settings = view?.settings || {};
   const tableStyle = settings.tableStyle === 'minimal' ? 'minimal' : 'default';
@@ -284,9 +283,9 @@ export function useTableViewState() {
     onActivateCell: activateCell, onExitGrid: handleExitGrid,
     scrollToIndex: scrollToRow,
     onRowMenu: handleRowMenu, onOpenPage: handleOpenPage,
-    selectionAnchor, setSelectionAnchor, selectionRange,
+    selectionAnchor, setSelectionAnchor, selectionRange, toolsRef,
   });
-  const clipboard = useGridClipboard({ editingCell, focusedCell, selectionRange, displayedPages: rowPages, visibleProps, storeApi });
+  const clipboard = useGridClipboard({ editingCell, focusedCell, selectionRange, displayedPages: rowPages, visibleProps, storeApi, toolsRef });
 
   return {
     view, database,

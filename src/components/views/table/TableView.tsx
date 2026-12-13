@@ -40,6 +40,7 @@ import type { PropertyValue } from '../../../types/database';
 
 /** Renders the full table view with header, rows, grouping, pagination, and cell editing. */
 export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
+  const toolsRef = React.useRef<ReturnType<typeof useColumnTools>>(new Map());
   const {
     view, database,
     focusedCell, editingCell, selection, clipboard,
@@ -59,9 +60,10 @@ export function TableView({ editingTotal }: { editingTotal?: string } = {}) {
     tableStyle, showVerticalLines, wrapContent, showRowNumbers,
     colCount, isGrouped, groupLayout, showMoreInGroup, canCreate,
     virtual,
-  } = useTableViewState();
+  } = useTableViewState(toolsRef);
 
   const tools = useColumnTools(database ?? undefined, pages);
+  toolsRef.current = tools;
   const subItems = useSubItems();
   const newRowClass = cn("w-full text-left px-4 py-2.5 text-sm text-ink-muted hover:text-hover-text hover:bg-hover-surface-accent transition-colors flex items-center gap-2 border-b border-transparent hover:border-hover-border-accent");
   const liveNewRow = useLiveNewRow(database);

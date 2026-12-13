@@ -12,6 +12,7 @@
 
 import React, { useCallback } from 'react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { SchemaProperty, Page, DatabaseSchema } from '../../../types/database';
 import {
   type CellCoord,
@@ -75,6 +76,7 @@ interface KeyboardDeps {
   setSelectionAnchor: React.Dispatch<React.SetStateAction<CellCoord | null>>;
   /** The selected cells (the focused cell alone when there is no anchor). */
   selectionRange: CellRange | null;
+  toolsRef?: React.RefObject<ReadonlyMap<string, ColumnTool>>;
 }
 
 /** Handles grid navigation (arrows, Tab, Home/End, PageUp/Down; Shift extends
@@ -85,7 +87,7 @@ export function useTableKeyboard(deps: KeyboardDeps) {
     focusedCell, editingCell, setFocusedCell, setEditingCell,
     displayedPages, visibleProps, database, tableRef,
     onActivateCell, onExitGrid, scrollToIndex, onRowMenu, onOpenPage,
-    selectionAnchor, setSelectionAnchor, selectionRange,
+    selectionAnchor, setSelectionAnchor, selectionRange, toolsRef,
   } = deps;
   const storeApi = useStoreApi();
   const subItems = useSubItems();
@@ -202,7 +204,7 @@ export function useTableKeyboard(deps: KeyboardDeps) {
         // deleting the whole database block.
         own();
         if (selectionRange) {
-          const writes = planClear(selectionRange, displayedPages, visibleProps)
+          const writes = planClear(selectionRange, displayedPages, visibleProps, toolsRef?.current)
             .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
           applyCellWrites(storeApi, writes);
         }
@@ -221,7 +223,7 @@ export function useTableKeyboard(deps: KeyboardDeps) {
     focusedCell, editingCell, setFocusedCell, setEditingCell,
     displayedPages, visibleProps, database, tableRef,
     onActivateCell, onExitGrid, storeApi, scrollToIndex, onRowMenu, onOpenPage,
-    selectionAnchor, setSelectionAnchor, selectionRange,
+    selectionAnchor, setSelectionAnchor, selectionRange, toolsRef,
     subItems,
   ]);
 }

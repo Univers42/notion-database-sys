@@ -12,6 +12,7 @@
 
 import React, { useCallback, useRef } from 'react';
 import type { DatabaseStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, SchemaProperty } from '../../../types/database';
 import type { CellCoord, CellRange } from './gridKeyboard';
 import { copyRange, parseTsv, planClear, planPaste, type CellWrite } from './gridClipboard';
@@ -27,6 +28,7 @@ interface GridClipboardDeps {
   displayedPages: readonly Page[];
   visibleProps: readonly SchemaProperty[];
   storeApi: DatabaseStoreApi;
+  toolsRef?: React.RefObject<ReadonlyMap<string, ColumnTool>>;
 }
 
 /** The range the grid copies or pastes into, or null to leave the event to
@@ -52,7 +54,7 @@ export function applyCellWrites(storeApi: DatabaseStoreApi, writes: CellWrite[])
  *  keystroke and hands it back on the next task. A paste started from the
  *  browser menu while the grid has focus still reaches nothing. */
 export function useGridClipboard(deps: GridClipboardDeps) {
-  const { editingCell, focusedCell, selectionRange, displayedPages, visibleProps, storeApi } = deps;
+  const { editingCell, focusedCell, selectionRange, displayedPages, visibleProps, storeApi, toolsRef } = deps;
   const subItems = useSubItems();
   const sinkRef = useRef<HTMLTextAreaElement>(null);
 
@@ -68,10 +70,10 @@ export function useGridClipboard(deps: GridClipboardDeps) {
     const range = clipboardRange(e, editingCell, selectionRange, sinkRef.current);
     if (!range) return;
     onCopy(e);
-    const writes = planClear(range, displayedPages, visibleProps)
+    const writes = planClear(range, displayedPages, visibleProps, toolsRef?.current)
       .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
     applyCellWrites(storeApi, writes);
-  }, [editingCell, selectionRange, displayedPages, visibleProps, onCopy, storeApi, subItems]);
+  }, [editingCell, selectionRange, displayedPages, visibleProps, onCopy, storeApi, subItems, toolsRef]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const range = clipboardRange(e, editingCell, selectionRange, sinkRef.current);
@@ -80,11 +82,11 @@ export function useGridClipboard(deps: GridClipboardDeps) {
     e.stopPropagation();
     const text = e.clipboardData.getData('text/plain');
     if (text) {
-      const writes = planPaste(parseTsv(text), range, displayedPages, visibleProps)
+      const writes = planPaste(parseTsv(text), range, displayedPages, visibleProps, toolsRef?.current)
         .filter(write => canEditRow(write.pageId, subItems?.isRowLocked));
       applyCellWrites(storeApi, writes);
     }
-  }, [editingCell, selectionRange, displayedPages, visibleProps, storeApi, subItems]);
+  }, [editingCell, selectionRange, displayedPages, visibleProps, storeApi, subItems, toolsRef]);
 
   // Shift is allowed on V only: Ctrl+Shift+V is "paste as plain text".
   const onKeyDownCapture = useCallback((e: React.KeyboardEvent<HTMLElement>) => {

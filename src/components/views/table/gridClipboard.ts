@@ -24,9 +24,14 @@
  */
 
 import { isLiveDatabaseId } from '../../../store/live/liveTypes';
+import type { ColumnTool } from '../../../store/live/columnTool';
+import { commitNumberText, usesNumberEditor } from '../../../store/live/numberCellEdit';
+import { countChars, textCapOf } from '../../../store/live/textCap';
 import type { Page, SchemaProperty } from '../../../types/database';
 import { semanticValue, type CellValueSource } from '../../../store/slices/cellValues';
 import { clearValueFor, isClearableType, type CellRange } from './gridKeyboard';
+
+const emptyTools: ReadonlyMap<string, ColumnTool> = new Map();
 
 export interface CellWrite {
   pageId: string;
@@ -118,17 +123,29 @@ const PASTABLE_TYPES = new Set(['title', 'text', 'email', 'url', 'phone', 'numbe
 
 /** The stored value pasted text becomes in `prop`, or undefined to leave the
  *  cell unchanged (computed, read-only, or unparseable text). */
-export function parsePastedValue(text: string, prop: SchemaProperty): unknown {
+export function parsePastedValue(
+  text: string,
+  prop: SchemaProperty,
+  tool?: ColumnTool,
+  previous?: unknown,
+): unknown {
+  if (tool?.readOnly || tool?.engineOnly) return undefined;
+  if (usesNumberEditor(prop.type, tool)) {
+    const result = commitNumberText(text, previous, tool, prop.nullable !== false);
+    return result.kind === 'write' ? result.value : undefined;
+  }
   const trimmed = text.trim();
   if (!trimmed && PASTABLE_TYPES.has(prop.type)) return clearValueFor(prop.type);
+  const cap = textCapOf(tool);
+  const fitsCap = (s: string) => !cap?.hard || countChars(s) <= cap.max;
   switch (prop.type) {
     case 'title':
     case 'text':
-      return text;
+      return fitsCap(text) ? text : undefined;
     case 'email':
     case 'url':
     case 'phone':
-      return trimmed;
+      return fitsCap(trimmed) ? trimmed : undefined;
     case 'number': {
       const n = Number(trimmed.replace(/[\s_]/g, ''));
       return Number.isFinite(n) ? n : undefined;
@@ -170,7 +187,13 @@ export function copyRange(range: CellRange, pages: readonly Page[], props: reado
 
 /** The writes a paste makes. One copied value fills every selected cell;
  *  a larger block lands from the range's top-left cell, clipped to the grid. */
-export function planPaste(clipboard: readonly string[][], range: CellRange, pages: readonly Page[], props: readonly SchemaProperty[]): CellWrite[] {
+export function planPaste(
+  clipboard: readonly string[][],
+  range: CellRange,
+  pages: readonly Page[],
+  props: readonly SchemaProperty[],
+  tools: ReadonlyMap<string, ColumnTool> = emptyTools,
+): CellWrite[] {
   const single = clipboard.length === 1 && clipboard[0].length === 1;
   const rowEnd = single ? range.rowEnd : Math.min(pages.length - 1, range.rowStart + clipboard.length - 1);
   const writes: CellWrite[] = [];
@@ -181,7 +204,12 @@ export function planPaste(clipboard: readonly string[][], range: CellRange, page
       const prop = props[c];
       const page = pages[r];
       if (!prop || !page) continue;
-      const value = parsePastedValue(single ? source[0] : source[c - range.colStart], prop);
+      const value = parsePastedValue(
+        single ? source[0] : source[c - range.colStart],
+        prop,
+        tools.get(prop.id),
+        page.properties[prop.id],
+      );
       if (value !== undefined) writes.push({ pageId: page.id, propId: prop.id, value });
     }
   }
@@ -189,13 +217,19 @@ export function planPaste(clipboard: readonly string[][], range: CellRange, page
 }
 
 /** The writes that empty every writable cell of the range (Delete, cut). */
-export function planClear(range: CellRange, pages: readonly Page[], props: readonly SchemaProperty[]): CellWrite[] {
+export function planClear(
+  range: CellRange,
+  pages: readonly Page[],
+  props: readonly SchemaProperty[],
+  tools: ReadonlyMap<string, ColumnTool> = emptyTools,
+): CellWrite[] {
   const writes: CellWrite[] = [];
   for (let r = range.rowStart; r <= range.rowEnd; r++) {
     for (let c = range.colStart; c <= range.colEnd; c++) {
       const prop = props[c];
       const page = pages[r];
-      if (prop && page && isClearableType(prop.type)) {
+      const tool = prop ? tools.get(prop.id) : undefined;
+      if (prop && page && !tool?.readOnly && !tool?.engineOnly && isClearableType(prop.type)) {
         writes.push({ pageId: page.id, propId: prop.id, value: clearValueFor(prop.type) });
       }
     }
