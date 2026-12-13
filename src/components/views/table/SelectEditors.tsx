@@ -13,6 +13,7 @@
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { liveSelectCreate } from '../../../store/live/liveSelectCreate';
 import { randomTagColor } from '../../../constants/colors';
 import type { SchemaProperty, PropertyValue } from '../../../types/database';
 import { CheckCircle2, Plus } from 'lucide-react';
@@ -28,27 +29,40 @@ interface EditorProps {
   readonly databaseId: string;
 }
 
+function useOptionMatch(
+  property: SchemaProperty,
+  databaseId: string,
+  input: string,
+  select: (id: string) => void,
+) {
+  const addSelectOption = useDatabaseStore(s => s.addSelectOption);
+  const mode = liveSelectCreate(property, databaseId);
+  const value = input.trim();
+  const search = (mode === 'local' ? input : value).toLowerCase();
+  const exact = property.options?.find(option => option.value.toLowerCase() === search);
+  if (!value || exact || mode === 'closed') return { exact, handleCreate: undefined };
+
+  const handleCreate = () => {
+    const id = mode === 'local' ? `opt-${Date.now()}` : value;
+    addSelectOption(databaseId, property.id, { id, value, color: randomTagColor() });
+    select(id);
+  };
+  return { exact, handleCreate };
+}
+
 /** Portal-based single-select dropdown editor for table cells. */
 export function SelectEditor({ property, value, onUpdate, onClose, databaseId }: Readonly<EditorProps>) {
   const [input, setInput] = useState('');
   const measureRef = useRef<HTMLDivElement>(null);
   const rect = useCellAnchor(measureRef);
-  const addSelectOption = useDatabaseStore(s => s.addSelectOption);
 
   const options = property.options || [];
   const filtered = options.filter(o => o.value.toLowerCase().includes(input.toLowerCase()));
-  const exact = options.find(o => o.value.toLowerCase() === input.toLowerCase());
   const { index: hi, setIndex: setHi, onArrowKey, activeRef } = useListHighlight(filtered.length);
 
   const handleSelect = (optId: string) => { onUpdate(optId); onClose(); };
 
-  const handleCreate = () => {
-    if (!input.trim() || exact) return;
-    const id = `opt-${Date.now()}`;
-    addSelectOption(databaseId, property.id, { id, value: input.trim(), color: randomTagColor() });
-    onUpdate(id);
-    onClose();
-  };
+  const { exact, handleCreate } = useOptionMatch(property, databaseId, input, handleSelect);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (onArrowKey(e)) return;
@@ -56,7 +70,7 @@ export function SelectEditor({ property, value, onUpdate, onClose, databaseId }:
       e.preventDefault();
       if (filtered[hi]) handleSelect(filtered[hi].id);
       else if (exact) handleSelect(exact.id);
-      else if (input.trim()) handleCreate();
+      else handleCreate?.();
     }
     if (e.key === 'Escape') onClose();
   };
@@ -92,7 +106,7 @@ export function SelectEditor({ property, value, onUpdate, onClose, databaseId }:
                   {opt.id === value && <CheckCircle2 className={cn("w-3.5 h-3.5 text-accent-text-soft ml-auto")} />}
                 </button>
               ))}
-              {input.trim() && !exact && (
+              {handleCreate && (
                 <button onClick={handleCreate}
                   className={cn("w-full px-2 py-1.5 hover:bg-hover-surface text-sm text-left rounded flex items-center gap-2 text-ink-body-light")}>
                   <Plus className={cn("w-3.5 h-3.5")} /> Create <span className={cn("px-2 py-0.5 rounded text-xs font-medium bg-surface-tertiary")}>"{input}"</span>
@@ -112,13 +126,11 @@ export function MultiSelectEditor({ property, value, onUpdate, onClose, database
   const [input, setInput] = useState('');
   const measureRef = useRef<HTMLDivElement>(null);
   const rect = useCellAnchor(measureRef);
-  const addSelectOption = useDatabaseStore(s => s.addSelectOption);
 
   const options = property.options || [];
   const selectedIds: string[] = Array.isArray(value) ? value : [];
   const unselected = options.filter(o => !selectedIds.includes(o.id));
   const filtered = unselected.filter(o => o.value.toLowerCase().includes(input.toLowerCase()));
-  const exact = options.find(o => o.value.toLowerCase() === input.toLowerCase());
   const { index: hi, setIndex: setHi, onArrowKey, activeRef } = useListHighlight(filtered.length);
 
   const toggle = (optId: string) => {
@@ -127,13 +139,10 @@ export function MultiSelectEditor({ property, value, onUpdate, onClose, database
     setInput('');
   };
 
-  const handleCreate = () => {
-    if (!input.trim() || exact) return;
-    const id = `opt-${Date.now()}`;
-    addSelectOption(databaseId, property.id, { id, value: input.trim(), color: randomTagColor() });
+  const { exact, handleCreate } = useOptionMatch(property, databaseId, input, id => {
     onUpdate([...selectedIds, id]);
     setInput('');
-  };
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (onArrowKey(e)) return;
@@ -141,7 +150,7 @@ export function MultiSelectEditor({ property, value, onUpdate, onClose, database
       e.preventDefault();
       if (filtered[hi]) toggle(filtered[hi].id);
       else if (exact) toggle(exact.id);
-      else if (input.trim()) handleCreate();
+      else handleCreate?.();
     }
     if (e.key === 'Escape') onClose();
     if (e.key === 'Backspace' && !input && selectedIds.length) onUpdate(selectedIds.slice(0, -1));
@@ -184,7 +193,7 @@ export function MultiSelectEditor({ property, value, onUpdate, onClose, database
                   <span className={cn(`px-2 py-0.5 rounded text-xs font-medium ${opt.color}`)}>{opt.value}</span>
                 </button>
               ))}
-              {input.trim() && !exact && (
+              {handleCreate && (
                 <button onClick={handleCreate}
                   className={cn("w-full px-2 py-1.5 hover:bg-hover-surface text-sm text-left rounded flex items-center gap-2 text-ink-body-light")}>
                   <Plus className={cn("w-3.5 h-3.5")} /> Create "{input}"
