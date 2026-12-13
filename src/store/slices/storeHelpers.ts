@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 import type { Page, DatabaseSchema, SchemaProperty } from '../../types/database';
+import { cellNumberText, numberTextToCell } from '../live/numberText';
 import { safeString } from '../../utils/safeString';
 
 function computeMedian(nums: number[]): number {
@@ -135,8 +136,9 @@ export function groupPresetValue(groupProp: SchemaProperty, groupId: string): { 
       return { value: groupId === 'checked' };
     case 'number': {
       if (empty) return { value: null };
-      const n = Number(groupId);
-      return Number.isFinite(n) ? { value: n } : undefined;
+      const canonical = cellNumberText(groupId, true);
+      if (typeof canonical !== 'string') return undefined;
+      return { value: numberTextToCell(canonical, undefined) ?? groupId };
     }
     case 'text':
     case 'url':

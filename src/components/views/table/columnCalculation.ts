@@ -7,6 +7,12 @@
 // calculations and ignores rows whose result is not a finite number.
 
 import type { SchemaProperty } from '../../../types/database';
+import {
+  cellNumberText,
+  compareNumberText,
+  isCanonicalNumberText,
+  numberTextToCell,
+} from '../../../store/live/numberText';
 import { aggregateNumbers } from '../../../utils/aggregation';
 
 export type ColumnCalculation =
@@ -92,13 +98,58 @@ function countCalculation(fn: ColumnCalculation, values: readonly unknown[]): st
   }
 }
 
+function exactRange(
+  texts: readonly string[],
+  minJs: number,
+  maxJs: number,
+): { minText: string; maxText: string } {
+  let minText = texts[0];
+  let maxText = texts[0];
+  for (let i = 1; i < texts.length; i++) {
+    if (compareNumberText(texts[i], minText) < 0) minText = texts[i];
+    if (compareNumberText(texts[i], maxText) > 0) maxText = texts[i];
+  }
+  for (const bound of [minJs, maxJs]) {
+    if (!Number.isFinite(bound)) continue;
+    const text = cellNumberText(bound, true);
+    if (typeof text !== 'string') continue;
+    if (compareNumberText(text, minText) < 0) minText = text;
+    if (compareNumberText(text, maxText) > 0) maxText = text;
+  }
+  return { minText, maxText };
+}
+
+function formatEndpoint(text: string): string {
+  const exact = numberTextToCell(text, undefined);
+  return exact !== undefined ? numberFormat.format(Number(exact)) : text;
+}
+
+// Caveat: sum, average, median, and range over values a double cannot hold are rounded to about 15 significant digits.
 function numericCalculation(fn: ColumnCalculation, values: readonly unknown[]): string {
-  const numbers = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  if (fn === 'sum') return numberFormat.format(numbers.reduce((s, n) => s + n, 0));
-  if (numbers.length === 0) return '—';
-  const agg = aggregateNumbers(numbers);
-  const value = fn === 'range' ? agg.max - agg.min : agg[fn as 'average' | 'median' | 'min' | 'max'];
-  return numberFormat.format(value);
+  const nums: number[] = [];
+  const texts: string[] = [];
+  let minJs = Infinity;
+  let maxJs = -Infinity;
+  for (const v of values) {
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v)) continue;
+      nums.push(v);
+      if (v < minJs) minJs = v;
+      if (v > maxJs) maxJs = v;
+    } else if (isCanonicalNumberText(v)) {
+      nums.push(Number(v));
+      texts.push(v);
+    }
+  }
+  if (nums.length === 0) return fn === 'sum' ? numberFormat.format(0) : '—';
+  if (texts.length > 0 && (fn === 'min' || fn === 'max' || fn === 'range')) {
+    const { minText, maxText } = exactRange(texts, minJs, maxJs);
+    if (fn === 'range') return numberFormat.format(Number(maxText) - Number(minText));
+    return formatEndpoint(fn === 'min' ? minText : maxText);
+  }
+  const agg = aggregateNumbers(nums);
+  if (fn === 'range') return numberFormat.format(agg.max - agg.min);
+  return numberFormat.format(agg[fn as 'sum' | 'average' | 'median' | 'min' | 'max']);
 }
 
 function dateCalculation(fn: ColumnCalculation, values: readonly unknown[]): string {

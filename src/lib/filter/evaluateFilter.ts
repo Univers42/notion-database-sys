@@ -14,7 +14,26 @@
 
 import type { Page, Filter, SchemaProperty } from '../../types/database';
 import { containsValue, isEmpty } from './filterHelpers';
+import {
+  cellNumberText,
+  compareNumberText,
+  isCanonicalNumberText,
+  numberTextToCell,
+} from '../../store/live/numberText';
 import { safeString } from '../../utils/safeString';
+
+function isUnrepresentableNumberText(val: unknown): val is string {
+  return isCanonicalNumberText(val) && numberTextToCell(val, undefined) === undefined;
+}
+
+function exactCompare(val: unknown, fv: unknown): number | null {
+  if (typeof val !== 'string' && typeof fv !== 'string') return null;
+  if (!isUnrepresentableNumberText(val) && !isUnrepresentableNumberText(fv)) return null;
+  const a = cellNumberText(val, true);
+  const b = cellNumberText(fv, true);
+  if (typeof a !== 'string' || typeof b !== 'string') return null;
+  return compareNumberText(a, b);
+}
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -54,6 +73,8 @@ function looseEquals(val: unknown, fv: unknown): boolean {
   if (Array.isArray(val)) return val.some(item => looseEquals(item, fv));
   if (val === fv) return true;
   if (typeof val === 'boolean' || typeof fv === 'boolean') return safeString(val) === safeString(fv);
+  const exact = exactCompare(val, fv);
+  if (exact !== null) return exact === 0;
   const a = toNumber(val);
   const b = toNumber(fv);
   if (a !== null && b !== null) return a === b;
@@ -61,6 +82,8 @@ function looseEquals(val: unknown, fv: unknown): boolean {
 }
 
 function compareNumber(val: unknown, fv: unknown, test: (a: number, b: number) => boolean): boolean {
+  const exact = exactCompare(val, fv);
+  if (exact !== null) return test(exact, 0);
   const a = toNumber(val);
   const b = toNumber(fv);
   return a !== null && b !== null && test(a, b);

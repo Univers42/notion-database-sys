@@ -188,6 +188,14 @@ function canonicalText(source: string): string | undefined {
   return decimal ? renderDecimal(decimal, true) : undefined;
 }
 
+/** True for text that is already a number in canonical form ("7", "-2.5"; not "007", "1e3"). */
+export function isCanonicalNumberText(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0) return false;
+  const first = value.charCodeAt(0);
+  if (first !== 45 && (first < 48 || first > 57)) return false;
+  return canonicalText(value) === value;
+}
+
 /**
  * A loaded cell value → canonical text; null for an empty cell; undefined when
  * the cell is not a number the tools may touch.
