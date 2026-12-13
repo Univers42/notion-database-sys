@@ -56,7 +56,9 @@ const TITLE_CELL_WRAP = 'text-sm text-ink min-h-[20px] flex-1 min-w-0 font-mediu
 /** Renders a title or text cell with inline editing and an "Open" button for title type. */
 export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
   const { prop, page, value, isEditing, wrapContent, onUpdate, onStopEditing, onOpenPage, tableRef, databaseId } = p;
-  if (isEditing) {
+  // The grid activates cells by property type alone, so a locked tool (opaque
+  // value, engine-generated identity) must refuse the editor here instead.
+  if (isEditing && !p.tool?.readOnly) {
     const validate = p.tool && !p.tool.advisory && !p.tool.hinted
       ? (text: string) => validateTemporalTextInput(text, p.tool)
       : undefined;

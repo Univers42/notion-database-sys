@@ -109,9 +109,9 @@ export function pickTitleColumn(table: LiveTableSchema): string {
   return table.primary_key[0] ?? visible[0]?.name ?? 'id';
 }
 
-/** One live column → one notion property (id = column name). */
-export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaProperty {
-  const base: SchemaProperty = {
+/** The declared-type fields every mapped column keeps, whatever its property type. */
+function columnBase(column: LiveColumnSchema): SchemaProperty {
+  return {
     id: column.name,
     name: propertyName(column.name),
     type: 'text',
@@ -119,6 +119,11 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
     nativeType: column.native_type,
     ...(column.contract && { typeContract: column.contract }),
   };
+}
+
+/** One live column → one notion property (id = column name). */
+export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaProperty {
+  const base = columnBase(column);
   if (column.references) {
     return {
       ...base,
@@ -161,8 +166,10 @@ export function mapLiveTable(table: LiveTableSchema, dbId: string): LiveTablePro
   const properties: Record<string, SchemaProperty> = {};
   for (const column of table.columns) {
     if (HIDDEN_LIVE_COLUMNS.has(column.name)) continue;
+    // The title keeps its column's declared type: dropping the contract turned a
+    // capped VARCHAR title into free text and an identity key into an editable one.
     properties[column.name] = column.name === titlePropertyId
-      ? { id: column.name, name: propertyName(column.name), type: 'title' }
+      ? { ...columnBase(column), type: 'title' }
       : mapLiveColumn(column, dbId);
   }
   if (!properties[titlePropertyId]) {

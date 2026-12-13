@@ -136,13 +136,15 @@ function buildTool(
     hinted = true;
   }
   const { affinity, max_chars: maxChars = null, auto } = contract;
+  // identity_always is generated and locked by the engine: it refuses edits the
+  // same way an opaque value does (number cells already lock on engineOnly).
   const engineOnly = auto === 'identity_always';
   return Object.freeze({
     kind,
     shownAsText: view.asText === true && kind !== declaredKind,
     family: FAMILIES[id] ?? 'unknown',
     declared: nativeType?.trim().toLowerCase() ?? '',
-    readOnly: kind === TOOL.opaque,
+    readOnly: kind === TOOL.opaque || engineOnly,
     min: contract.min ?? null,
     max: contract.max ?? null,
     scale: kind === TOOL.integer ? 0 : kind === TOOL.decimal ? contract.scale ?? null : null,
