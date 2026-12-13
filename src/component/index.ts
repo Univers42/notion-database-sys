@@ -41,6 +41,7 @@ export type {
   Page,
   PageQuery,
   PropertyType,
+  ColumnTypeContract,
   SchemaProperty,
 } from './types';
 export { HttpAdapter, InMemoryAdapter, RemoteAdapter } from './adapters';

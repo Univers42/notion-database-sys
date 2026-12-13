@@ -12,6 +12,7 @@
 
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { describeColumnTool, resolveColumnTool } from '../../../store/live/columnTool';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import type { SchemaProperty, PropertyType } from '../../../types/database';
 import { CURSORS } from '../../ui/cursors';
@@ -25,6 +26,8 @@ import { AddPropertyPanel, ADD_PANEL_WIDTH, SENTIMENT_OPTIONS } from './AddPrope
 import { MIN_COL_WIDTH } from './useColumnResize';
 import { anchoredPanelFrame, type AnchoredFrame } from '../../../utils/geometry';
 import { cn } from '../../../utils/cn';
+
+const RAW_VIEW = { mode: 'raw' } as const;
 
 interface TableHeaderProps {
   visibleProps: SchemaProperty[];
@@ -105,6 +108,7 @@ export function TableHeader({
           <th role="columnheader" className={cn("w-10 min-w-10 px-2 py-2 text-xs font-medium text-ink-muted border-r border-line bg-surface-secondary text-center")}>#</th>
         )}
         {visibleProps.map(prop => {
+          const tool = resolveColumnTool(prop, RAW_VIEW);
           // A resize drag rewrites this width in place through data-col (useColumnResize).
           const width = `${getColWidth(prop.id)}px`;
           return (
@@ -137,9 +141,15 @@ export function TableHeader({
             <button
               onClick={(e) => onHeaderClick(e, prop)}
               className={cn("flex items-center justify-between w-full hover:bg-hover-surface2 px-1 py-0.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--osio-focus-ring-color)]")}>
-              <div className={cn("flex items-center gap-1.5")}>
+              <div className={cn("flex items-center gap-1.5", tool?.declared && "min-w-0")}>
                 <PropIcon type={prop.type} className={cn("w-3.5 h-3.5 text-ink-muted")} />
                 <span className={cn("truncate")}>{prop.name}</span>
+                {tool?.declared && (
+                  <span className={cn("max-w-[40%] truncate font-mono text-[10px] text-ink-muted [flex-shrink:4]")}
+                    title={describeColumnTool(tool)}>
+                    {tool.declared}
+                  </span>
+                )}
               </div>
               <ChevronDown className={cn("w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-ink-muted shrink-0")} />
             </button>

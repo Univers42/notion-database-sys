@@ -46,6 +46,7 @@ export type {
   RollupConfig,
   RollupDisplayAs,
   RollupFunction,
+  ColumnTypeContract,
   SchemaProperty,
   SelectOption,
   Sort,

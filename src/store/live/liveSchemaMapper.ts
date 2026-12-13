@@ -111,7 +111,14 @@ export function pickTitleColumn(table: LiveTableSchema): string {
 
 /** One live column → one notion property (id = column name). */
 export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaProperty {
-  const base: SchemaProperty = { id: column.name, name: propertyName(column.name), type: 'text', nullable: column.nullable };
+  const base: SchemaProperty = {
+    id: column.name,
+    name: propertyName(column.name),
+    type: 'text',
+    nullable: column.nullable,
+    nativeType: column.native_type,
+    ...(column.contract && { typeContract: column.contract }),
+  };
   if (column.references) {
     return {
       ...base,

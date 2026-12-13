@@ -237,6 +237,25 @@ export interface SelectOption {
   color: string;
 }
 
+/** What the engine says a column's declared type accepts, as the query router
+ *  sends it (type_contract.rs `ColumnContract`). `min` / `max` are decimal text
+ *  because a 64-bit bound does not fit a JS number. */
+export interface ColumnTypeContract {
+  family: string;
+  modifiers?: string[];
+  affinity?: 'integer' | 'real' | 'text' | 'blob' | 'numeric';
+  max_chars?: number;
+  precision?: number;
+  scale?: number;
+  min?: string;
+  max?: string;
+  /** The engine itself refuses a value over the caps. */
+  enforced?: boolean;
+  /** The engine stores a value of another type in this column without an error. */
+  loose?: boolean;
+  auto?: 'rowid';
+}
+
 /** Schema property definition persisted and sent over the contract. */
 export interface SchemaProperty {
   id: string;
@@ -265,6 +284,10 @@ export interface SchemaProperty {
   dateFormat?: string;
   dateIncludeTime?: boolean;
   dateRemind?: string;
+  /** Attached databases: the column type as the engine declares it, and what
+   *  that type accepts. They choose the editing tool; `type` stays the display. */
+  nativeType?: string;
+  typeContract?: ColumnTypeContract;
 }
 
 /** A data source linked into a database container (Notion model: a database

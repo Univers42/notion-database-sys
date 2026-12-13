@@ -10,6 +10,8 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import type { ColumnTypeContract } from '../../component/types';
+
 /**
  * Identity + wire types for LIVE databases mounted through the mini-baas
  * query-router. A live database id is `baas:<dbId>:<table>` (dbId = registered
@@ -71,6 +73,8 @@ export interface LiveColumnSchema {
   references: LiveForeignKeyRef | null;
   /** true only for sample-based inference (Mongo without a validator). */
   inferred: boolean;
+  /** Absent from a router older than the type contract, and from engines not described yet. */
+  contract?: ColumnTypeContract;
 }
 
 /** One table / collection (schema.rs `TableSchema`). */

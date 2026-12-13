@@ -19,5 +19,5 @@ export type {
   SelectOption, StatusGroup, FileAttachment, ButtonConfig,
   PlaceValue, FormulaConfig, RollupFunction, RollupDisplayAs,
   RollupConfig, RelationConfig, CustomFieldConfig,
-  SchemaProperty, DatabaseSchema, Page, PageTemplate,
+  ColumnTypeContract, SchemaProperty, DatabaseSchema, Page, PageTemplate,
 } from './database';

@@ -1,0 +1,129 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   columnTool.ts                                      :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: dlesieur <dlesieur@student.42.fr>          +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/06/09 12:00:00 by dlesieur          #+#    #+#             */
+/*   Updated: 2026/06/09 12:00:00 by dlesieur         ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
+import type { SchemaProperty } from '../../component/types';
+
+export const FAMILIES = [
+  'unknown', 'text', 'integer', 'float', 'decimal', 'money', 'boolean', 'date',
+  'time', 'datetime', 'datetime_tz', 'year', 'interval', 'json', 'xml', 'uuid',
+  'objectid', 'enum', 'set', 'array', 'binary', 'bits', 'geometry', 'network',
+  'range', 'text_search', 'vector', 'composite', 'collection',
+] as const;
+export type FamilyName = (typeof FAMILIES)[number];
+
+export const TOOL = {
+  text: 0, integer: 1, decimal: 2, float: 3, toggle: 4, date: 5,
+  time: 6, datetime: 7, year: 8, choice: 9, json: 10, opaque: 11,
+} as const;
+export type ToolKind = (typeof TOOL)[keyof typeof TOOL];
+export type ColumnMode = 'raw' | 'smart';
+
+export interface ColumnTool {
+  readonly kind: ToolKind;
+  readonly family: FamilyName;
+  readonly declared: string;
+  readonly readOnly: boolean;
+  readonly min: string | null;
+  readonly max: string | null;
+  readonly scale: number | null;
+  readonly maxChars: number | null;
+  readonly hardCap: boolean;
+  readonly coerced: boolean;
+  readonly auto: boolean;
+  readonly hinted: boolean;
+}
+
+export interface ToolView {
+  mode: ColumnMode;
+  hint?: FamilyName;
+  asText?: boolean;
+}
+
+const familyIds = new Map<string, number>(FAMILIES.map((name, id) => [name, id]));
+const kinds = [
+  TOOL.text, TOOL.text, TOOL.integer, TOOL.float, TOOL.decimal, TOOL.decimal, TOOL.toggle, TOOL.date,
+  TOOL.time, TOOL.datetime, TOOL.datetime, TOOL.year, TOOL.text, TOOL.json, TOOL.text, TOOL.text,
+  TOOL.text, TOOL.choice, TOOL.choice, TOOL.json, TOOL.opaque, TOOL.text, TOOL.opaque, TOOL.text,
+  TOOL.text, TOOL.opaque, TOOL.opaque, TOOL.text, TOOL.opaque,
+] as const satisfies readonly ToolKind[] & { length: typeof FAMILIES.length };
+
+const labels = [
+  'Text', 'Whole number', 'Decimal number', 'Number', 'Yes or no', 'Date',
+  'Time', 'Date and time', 'Year', 'Choice', 'JSON', 'Read only',
+] as const;
+
+type Property = Pick<SchemaProperty, 'nativeType' | 'typeContract'>;
+type Entry = { hint: FamilyName | undefined; tool: ColumnTool };
+
+// Caveat: in-place schema edits would leave stale tools. Remapping creates new properties.
+const cache = new WeakMap<Property, Entry[]>();
+
+export function resolveColumnTool(property: Property, view: ToolView): ColumnTool | null {
+  if (!property.typeContract) return null;
+  const slot = (view.mode === 'smart' ? 2 : 0) + (view.asText ? 1 : 0);
+  let entries = cache.get(property);
+  if (!entries) {
+    entries = [];
+    cache.set(property, entries);
+  }
+  const entry = entries[slot];
+  if (entry && entry.hint === view.hint) return entry.tool;
+  const tool = buildTool(property.typeContract, property.nativeType, view);
+  entries[slot] = { hint: view.hint, tool };
+  return tool;
+}
+
+function buildTool(
+  contract: NonNullable<Property['typeContract']>,
+  nativeType: string | undefined,
+  view: ToolView,
+): ColumnTool {
+  const id = familyIds.get(contract.family) ?? 0;
+  const declaredKind = kinds[id] ?? TOOL.text;
+  let kind: ToolKind = declaredKind;
+  let hinted = false;
+  // A hint only upgrades text and plain numbers (kinds 0-3): a column the engine
+  // already declares as a date, a choice or a blob keeps its declared tool.
+  if (view.asText && declaredKind !== TOOL.opaque) {
+    kind = TOOL.text;
+  } else if (view.mode === 'smart' && view.hint && declaredKind <= TOOL.float) {
+    kind = kinds[familyIds.get(view.hint) ?? 0] ?? TOOL.text;
+    hinted = true;
+  }
+  const { affinity, max_chars: maxChars = null } = contract;
+  return Object.freeze({
+    kind,
+    family: FAMILIES[id] ?? 'unknown',
+    declared: nativeType?.trim().toLowerCase() ?? '',
+    readOnly: kind === TOOL.opaque,
+    min: contract.min ?? null,
+    max: contract.max ?? null,
+    scale: kind === TOOL.integer ? 0 : kind === TOOL.decimal ? contract.scale ?? null : null,
+    maxChars,
+    hardCap: maxChars !== null && contract.enforced === true,
+    coerced: kind === TOOL.text && (affinity === 'integer' || affinity === 'real' || affinity === 'numeric'),
+    auto: contract.auto === 'rowid',
+    hinted,
+  });
+}
+
+export function describeColumnTool(tool: ColumnTool): string {
+  const parts: string[] = [labels[tool.kind]];
+  if (tool.maxChars !== null) {
+    const suffix = tool.hardCap ? '' : ' (not enforced by the database)';
+    parts.push(`up to ${tool.maxChars} characters${suffix}`);
+  }
+  if (tool.scale !== null && tool.scale > 0) parts.push(`${tool.scale} decimals`);
+  if (tool.auto) parts.push('filled in by the database');
+  if (tool.coerced) parts.push('stored as a number when it looks like one');
+  return parts.join(', ');
+}
