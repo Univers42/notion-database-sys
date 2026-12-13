@@ -253,7 +253,7 @@ export interface ColumnTypeContract {
   enforced?: boolean;
   /** The engine stores a value of another type in this column without an error. */
   loose?: boolean;
-  auto?: 'rowid';
+  auto?: 'rowid' | 'identity' | 'identity_always';
 }
 
 /** Schema property definition persisted and sent over the contract. */

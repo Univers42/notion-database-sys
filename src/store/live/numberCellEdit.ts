@@ -48,9 +48,9 @@ export type NumberCommit =
   | { kind: 'unchanged' }
   | { kind: 'refused'; reason: NumberRefusal };
 
-/** A number that lost digits on its way here: no edit can start from it exactly. */
+/** A number that cannot be edited here: engine-only identity columns, or values that lost digits. */
 export function isLockedNumber(value: unknown, tool: ColumnTool): boolean {
-  return typeof value !== 'string' && editableNumberText(value, tool) === undefined;
+  return tool.engineOnly || (typeof value !== 'string' && editableNumberText(value, tool) === undefined);
 }
 
 function isSameNumber(input: string, before: string | null): boolean {
@@ -77,8 +77,8 @@ function commitHintedText(input: string, previous: unknown, tool: ColumnTool): N
 export function commitNumberText(
   input: string, previous: unknown, tool: ColumnTool, nullable: boolean,
 ): NumberCommit {
-  if (tool.hinted) return commitHintedText(input, previous, tool);
   if (isLockedNumber(previous, tool)) return { kind: 'unchanged' };
+  if (tool.hinted) return commitHintedText(input, previous, tool);
   // Existing data is never rewritten by reopening it: SQLite can already hold more
   // decimals than the column declares, or text that is not a number at all.
   const before = editableNumberText(previous, tool);

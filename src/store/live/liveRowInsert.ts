@@ -6,16 +6,23 @@ import type { LiveWriteResult } from "./liveWriteClient";
 import { bigintWireValue, type LiveColumnSchema, type LiveTableSchema } from "./liveTypes";
 
 export function liveInsertColumns(table: LiveTableSchema): LiveColumnSchema[] {
-  return table.columns.filter(column => column.name !== "_id" && !HIDDEN_LIVE_COLUMNS.has(column.name));
+  return table.columns.filter(column =>
+    column.name !== "_id" && !HIDDEN_LIVE_COLUMNS.has(column.name) && column.contract?.auto !== "identity_always");
 }
 
-// Caveat: the schema does not say which keys the engine generates. A lone integer
-// key is taken as generated (SQLite rowid, serial, identity); one that is not is
-// refused by the engine on insert and the message shows. A NOT NULL column filled
-// by a trigger is asked for needlessly.
+function hasAutoContract(column: LiveColumnSchema): boolean {
+  const auto = column.contract?.auto;
+  return auto === "rowid" || auto === "identity" || auto === "identity_always";
+}
+
+// Caveat: the lone-integer-key guess is only used when the contract is absent
+// (or carries no known `auto` value). Without a contract, a key that is not
+// generated is refused by the engine on insert, and a NOT NULL column filled by
+// a trigger is asked for needlessly.
 export function requiredOnInsert(table: LiveTableSchema): LiveColumnSchema[] {
   const key = table.primary_key;
   return liveInsertColumns(table).filter(column => {
+    if (hasAutoContract(column)) return false;
     if (column.default !== null) return false;
     if (!key.includes(column.name)) return !column.inferred && !column.nullable;
     return key.length > 1 || !["integer", "bigint"].includes(column.normalized_type);

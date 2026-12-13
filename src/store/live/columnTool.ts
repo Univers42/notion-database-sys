@@ -47,6 +47,7 @@ export interface ColumnTool {
   readonly hardCap: boolean;
   readonly coerced: boolean;
   readonly auto: boolean;
+  readonly engineOnly: boolean;
   readonly hinted: boolean;
 }
 
@@ -132,7 +133,8 @@ function buildTool(
     kind = kinds[familyIds.get(view.hint) ?? 0] ?? TOOL.text;
     hinted = true;
   }
-  const { affinity, max_chars: maxChars = null } = contract;
+  const { affinity, max_chars: maxChars = null, auto } = contract;
+  const engineOnly = auto === 'identity_always';
   return Object.freeze({
     kind,
     shownAsText: view.asText === true && kind !== declaredKind,
@@ -145,7 +147,8 @@ function buildTool(
     maxChars,
     hardCap: maxChars !== null && contract.enforced === true,
     coerced: kind === TOOL.text && (affinity === 'integer' || affinity === 'real' || affinity === 'numeric'),
-    auto: contract.auto === 'rowid',
+    auto: engineOnly || auto === 'rowid' || auto === 'identity',
+    engineOnly,
     hinted,
   });
 }
@@ -168,7 +171,9 @@ export function describeColumnTool(tool: ColumnTool): string {
     parts.push(`up to ${tool.maxChars} characters${suffix}`);
   }
   if (tool.scale !== null && tool.scale > 0) parts.push(`${tool.scale} decimals`);
-  if (tool.auto) parts.push('filled in by the database');
+  if (tool.auto) {
+    parts.push(tool.engineOnly ? 'filled in by the database, cannot be changed' : 'filled in by the database');
+  }
   if (tool.coerced) parts.push('stored as a number when it looks like one');
   return parts.join(', ');
 }
