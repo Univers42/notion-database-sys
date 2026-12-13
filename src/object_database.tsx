@@ -199,6 +199,7 @@ function ObjectDatabaseInner({
   const dbmsLoading = useDatabaseStore(s => s.dbmsLoading);
   const dbmsError = useDatabaseStore(s => s.dbmsError);
   const dbmsTableMissing = useDatabaseStore(s => s.dbmsTableMissing);
+  const dbmsLocked = useDatabaseStore(s => s.dbmsLocked);
   const setActiveView = useDatabaseStore(s => s.setActiveView);
   const storeApi = useStoreApi();
   const activeSource = useDbSource(s => s.activeSource);
@@ -347,6 +348,7 @@ function ObjectDatabaseInner({
         label={sourceLabel}
         message={dbmsError}
         tableMissing={dbmsTableMissing}
+        locked={dbmsLocked}
         onRetry={async () => {
           await loadAdapterState(storeApi, adapter);
         }}
@@ -566,6 +568,7 @@ function applyLoadedState(storeApi: DatabaseStoreApi, loaded: NotionState, opts:
     dbmsLoading: false,
     dbmsError: null,
     dbmsTableMissing: null,
+    dbmsLocked: false,
   });
 }
 
@@ -574,7 +577,7 @@ export async function loadAdapterState(
   adapter: ObjectDatabaseAdapter,
   opts: LoadOptions = {},
 ): Promise<string | null> {
-  if (!opts.silent) storeApi.setState({ dbmsLoading: true, dbmsError: null, dbmsTableMissing: null });
+  if (!opts.silent) storeApi.setState({ dbmsLoading: true, dbmsError: null, dbmsTableMissing: null, dbmsLocked: false });
   try {
     applyLoadedState(storeApi, await adapter.loadState(), opts);
     return 'adapter';
@@ -594,7 +597,9 @@ export function recordLoadFailure(storeApi: DatabaseStoreApi, err: unknown, sile
     return;
   }
   const dbmsTableMissing = err instanceof TableNotFoundError ? err.table : null;
-  storeApi.setState({ dbmsError: message, dbmsTableMissing, dbmsLoading: false });
+  const e = err as { status?: unknown; code?: unknown } | null;
+  const dbmsLocked = e?.status === 503 && e?.code === 'locked';
+  storeApi.setState({ dbmsError: message, dbmsTableMissing, dbmsLocked, dbmsLoading: false });
 }
 
 async function initFormulaEngineOnce(): Promise<void> {

@@ -32,6 +32,8 @@ export interface DbmsExtras {
   dbmsError: string | null;
   /** Name of the table a live mount lacks when that is why the load failed. */
   dbmsTableMissing: string | null;
+  /** True when the desktop keychain refused to open saved databases for this launch. */
+  dbmsLocked: boolean;
   /** Currently active DBMS source (json | csv | postgresql | mongodb). */
   activeDbmsSource: string;
   /** Load full state from the active DBMS source via API.

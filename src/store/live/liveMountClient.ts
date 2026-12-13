@@ -88,8 +88,13 @@ export async function requestLive<T>(path: string, init: RequestInit): Promise<T
       : typeof body.error === 'string'
         ? body.error
         : `Live BaaS request failed: HTTP ${response.status}`;
+    const code = typeof body.code === 'string'
+      ? body.code
+      : typeof body.error === 'string'
+        ? body.error
+        : undefined;
     const state = orderIndex(body);
-    const error = new AdapterError(message, response.status, path);
+    const error = new AdapterError(message, response.status, path, code);
     if (state) {
       const details: WindowFailure = { order_index: state, error: body.error };
       if (typeof body.code === 'string') details.code = body.code;

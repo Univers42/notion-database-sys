@@ -46,9 +46,10 @@ export interface LivePollDeps {
  *  `forbidden` state — that poisoned every mount for the SPA lifetime and forced
  *  a hard reload. Transient errors fall through to retry on the next load. */
 export function isPermanentDenial(error: unknown): boolean {
-  const e = error as { status?: number; statusCode?: number; message?: unknown } | null;
+  const e = error as { status?: number; statusCode?: number; code?: unknown; message?: unknown } | null;
   const status = e?.status ?? e?.statusCode;
   if (status === 403 || status === 401) return true;
+  if (status === 503 && e?.code === 'locked') return true;
   return typeof e?.message === 'string' && /accessible workspace|forbidden|unauthor|HTTP 40[13]/i.test(e.message);
 }
 

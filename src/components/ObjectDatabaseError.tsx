@@ -12,6 +12,8 @@ export interface ObjectDatabaseErrorProps {
   message: string;
   /** Name of the table the server does not have, when that is the failure. */
   tableMissing?: string | null;
+  /** True when the desktop keychain refused to open the saved databases. */
+  locked?: boolean;
   onRetry: () => void | Promise<void>;
 }
 
@@ -22,7 +24,16 @@ function Heading({ label, tableMissing }: Readonly<{ label: string | null; table
     : <>Failed to load this database</>;
 }
 
-export function ObjectDatabaseError({ label, message, tableMissing, onRetry }: Readonly<ObjectDatabaseErrorProps>) {
+export function ObjectDatabaseError({ label, message, tableMissing, locked, onRetry }: Readonly<ObjectDatabaseErrorProps>) {
+  if (locked) {
+    return (
+      <div className="flex h-full w-full min-h-80 items-center justify-center bg-surface-primary">
+        <p className="max-w-md text-center text-xs text-ink-muted" role="status">
+          {message}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex h-full w-full min-h-80 items-center justify-center bg-surface-primary">
       <div className="flex flex-col items-center gap-3 max-w-md text-center" role="alert">
