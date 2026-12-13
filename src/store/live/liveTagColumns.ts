@@ -160,6 +160,11 @@ export function growTagOptions(
     if (property.type !== 'select' && property.type !== 'multi_select') continue;
     const column = byName.get(name);
     if (column?.normalized_type === 'enum' || mysqlSetValues(column?.native_type)) continue;
-    growOneProperty(properties, name, property, rows);
+    // Raw skips promotion, but declared arrays still need Smart's option order and colours.
+    if (column?.normalized_type === 'array' && property.type === 'multi_select' && !property.options?.length) {
+      const tags = tagOptionsOf(name, rows);
+      if (tags) properties[name] = { ...property, options: enumOptions(tags) };
+    }
+    growOneProperty(properties, name, properties[name], rows);
   }
 }

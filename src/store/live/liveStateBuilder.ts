@@ -31,6 +31,7 @@ import {
   encodeLivePosition,
   NO_PRIMARY_KEY,
 } from './liveRowIdentity';
+import { columnViewStore } from './columnViewStore';
 import { humanizeName, liveColumnStyle, mapLiveTable } from './liveSchemaMapper';
 import { growTagOptions, promoteTagColumns } from './liveTagColumns';
 import { decodeLiveValue, toDisplayString } from './liveValueCodec';
@@ -74,10 +75,12 @@ export function buildLiveDatabase(
 ): DatabaseSchema {
   const { properties, titlePropertyId } = mapLiveTable(table, ref.dbId);
   applyLivePresetProperties(properties, ref, rows);
-  promoteTagColumns(properties, rows);
+  const id = formatLiveDatabaseId(ref);
+  // Caveat: option-based boards and filters on sampled columns exist only in Smart.
+  if (columnViewStore.get(id).mode === 'smart') promoteTagColumns(properties, rows);
   growTagOptions(properties, rows, table.columns);
   return {
-    id: formatLiveDatabaseId(ref),
+    id,
     name: liveColumnStyle() === 'exact' ? table.name : humanizeName(table.name),
     icon: '🛢️',
     description: `Live ${table.name} table (edits sync through the BaaS outbox).`,

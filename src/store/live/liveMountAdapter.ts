@@ -39,6 +39,7 @@ import { bustLiveSchemaCache, getLiveSchema, listLiveRows } from './liveMountCli
 import { livePkFilter } from './liveWriteClient';
 import { LiveAdapterWrites } from './liveAdapterWrites';
 import type { LiveQueueStorage } from './liveWriteQueue';
+import { subscribeLiveMode } from './subscribeLiveMode';
 import { LiveRealtime } from './liveRealtime';
 import { isPermanentDenial } from './livePoll';
 import { TableNotFoundError, toTableNotFound } from './liveTableMissing';
@@ -85,6 +86,7 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
 
   private readonly ref: LiveMountRef;
 
+  private unsubscribeMode: (() => void) | undefined;
   private readonly subscribers = new Set<(event: ChangeEvent) => void>();
 
   private readonly writes: LiveAdapterWrites;
@@ -403,9 +405,12 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
    *  it, the host's unmount-time unsubscribe stops it (socket closed). */
   subscribe(callback: (event: ChangeEvent) => void): () => void {
     this.subscribers.add(callback);
+    this.unsubscribeMode ??= subscribeLiveMode(this.databaseId, () => this.emit({ type: 'state-replaced' }));
     if (this.subscribers.size === 1) this.startRealtime();
     return liveWindowRegistry.track(this.databaseId, this.ref, () => {
       if (this.subscribers.delete(callback) && this.subscribers.size === 0) {
+        this.unsubscribeMode?.();
+        this.unsubscribeMode = undefined;
         this.realtime?.stop();
         this.realtime = null;
       }
