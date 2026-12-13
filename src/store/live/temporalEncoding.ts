@@ -25,13 +25,39 @@ import {
   shapeKey,
   type TextShape,
 } from './temporalText.ts';
+import {
+  formatInstantInShape,
+  instantFromZonedFields,
+  instantToViewerFields,
+  systemViewerOffset,
+  viewerFieldsToInstant,
+  type ViewerOffsetMinutes,
+} from './temporalZone.ts';
 
 export type NumericEncoding = 'unix_seconds' | 'unix_millis' | 'julian_day' | 'year_integer';
 export type TemporalKind = 'date' | 'datetime' | 'time' | 'year';
 
-export type TemporalCell =
-  | { readonly encoding: 'text'; readonly fields: CivilFields; readonly shape: TextShape }
-  | { readonly encoding: NumericEncoding; readonly fields: CivilFields; readonly source: number };
+export type TextCell = {
+  readonly encoding: 'text';
+  readonly fields: CivilFields;
+  readonly shape: TextShape;
+};
+
+export type ZonedTextCell = {
+  readonly encoding: 'zoned_text';
+  readonly fields: CivilFields;
+  readonly shape: TextShape;
+  readonly source: string;
+  readonly viewerOffset: ViewerOffsetMinutes;
+};
+
+export type NumericCell = {
+  readonly encoding: NumericEncoding;
+  readonly fields: CivilFields;
+  readonly source: number;
+};
+
+export type TemporalCell = TextCell | ZonedTextCell | NumericCell;
 
 export type ColumnEncoding =
   | { readonly kind: 'empty' }
@@ -52,7 +78,7 @@ const MAX_JULIAN_DAY = 5373484.499999;
 // a seconds value past year 5138 is read as milliseconds, and a milliseconds value within
 // ±3 years of 1970 as seconds.
 // Caveat: the panel shows numeric dates in UTC; the computer's time zone plays no part.
-function readNumericCell(value: number, kind: TemporalKind): TemporalCell | null {
+function readNumericCell(value: number, kind: TemporalKind): NumericCell | null {
   if (!Number.isFinite(value) || kind === 'time') return null;
   if (kind === 'year') {
     if (!Number.isInteger(value) || value < MIN_YEAR || value > MAX_YEAR) return null;
@@ -75,7 +101,7 @@ function readNumericCell(value: number, kind: TemporalKind): TemporalCell | null
 }
 
 /** One cell → fields plus what is needed to write it back; null = not a date the tools may touch. */
-export function readTemporalCell(value: unknown, kind: TemporalKind): TemporalCell | null {
+export function readTemporalCell(value: unknown, kind: TemporalKind): TextCell | NumericCell | null {
   if (typeof value === 'number') return readNumericCell(value, kind);
   if (typeof value !== 'string') return null;
   const parsed = parseTemporalText(value);
@@ -88,9 +114,43 @@ export function readTemporalCell(value: unknown, kind: TemporalKind): TemporalCe
   return { encoding: 'text', fields: parsed.fields, shape: parsed.shape };
 }
 
+/** Zoned timestamp text -> viewer's local wall clock + source shape for round-trip commit. */
+export function readZonedTemporalCell(
+  value: unknown,
+  viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
+): ZonedTextCell | null {
+  if (typeof value !== 'string') return null;
+  const cell = readTemporalCell(value, 'datetime');
+  if (!cell || cell.encoding !== 'text' || !cell.shape.zone) return null;
+  const utcSeconds = instantFromZonedFields(cell.fields, cell.shape.zone);
+  if (utcSeconds === null) return null;
+  return {
+    encoding: 'zoned_text',
+    fields: instantToViewerFields(utcSeconds, viewerOffset),
+    shape: cell.shape,
+    source: value,
+    viewerOffset,
+  };
+}
+
+function sameCivilFields(a: CivilFields, b: CivilFields): boolean {
+  return (
+    a.year === b.year &&
+    a.month === b.month &&
+    a.day === b.day &&
+    a.hour === b.hour &&
+    a.minute === b.minute &&
+    a.second === b.second
+  );
+}
+
 /** The cell with new fields, in the cell's own encoding. Unchanged fields return the original value. */
 export function writeTemporalCell(cell: TemporalCell, fields: CivilFields): string | number {
   if (cell.encoding === 'text') return formatTemporalText(fields, cell.shape);
+  if (cell.encoding === 'zoned_text') {
+    if (sameCivilFields(fields, cell.fields)) return cell.source;
+    return formatInstantInShape(viewerFieldsToInstant(fields, cell.viewerOffset), cell.shape);
+  }
   if (cell.encoding === 'year_integer') return cell.source + (fields.year - cell.fields.year);
   const delta = secondsFromCivil(fields) - secondsFromCivil(cell.fields);
   if (delta === 0) return cell.source;
@@ -101,7 +161,7 @@ export function writeTemporalCell(cell: TemporalCell, fields: CivilFields): stri
 
 /** One pass over the loaded values of a column (null / undefined skipped), stops at the first conflict. */
 export function detectColumnEncoding(values: Iterable<unknown>, kind: TemporalKind): ColumnEncoding {
-  let encoding: TemporalCell['encoding'] | null = null;
+  let encoding: (TextCell | NumericCell)['encoding'] | null = null;
   let firstKey = '';
   let shape: TextShape | null = null;
 

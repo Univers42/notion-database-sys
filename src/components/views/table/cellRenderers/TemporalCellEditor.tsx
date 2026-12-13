@@ -13,10 +13,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CivilFields } from '../../../../store/live/civilCalendar';
 import { HINT_SAMPLE } from '../../../../store/live/columnHints';
+import type { FamilyName } from '../../../../store/live/columnTool';
 import {
   commitDecision,
   commitNewTemporal,
+  declaredEmptyShape,
   isBlankCell,
+  newDeclaredTemporalValue,
+  readTemporalCellForTool,
   temporalKindOf,
   todayCivil,
   type PanelTemporalKind,
@@ -24,7 +28,6 @@ import {
 import {
   detectColumnEncoding,
   newTemporalValue,
-  readTemporalCell,
   writeTemporalCell,
   type ColumnEncoding,
   type TemporalCell,
@@ -38,11 +41,12 @@ import { TemporalPanel } from './TemporalPanel';
 type ResolvedPanel = {
   readonly mode: 'panel';
   readonly kind: PanelTemporalKind;
+  readonly declaredFamily: FamilyName | null;
   readonly shape: TextShape;
   readonly initialFields: CivilFields;
 } & (
   | { readonly cell: TemporalCell; readonly column: null }
-  | { readonly cell: null; readonly column: ColumnEncoding }
+  | { readonly cell: null; readonly column: ColumnEncoding | null }
 );
 
 type Resolved = { readonly mode: 'text' } | ResolvedPanel;
@@ -60,19 +64,25 @@ function sampleColumnValues(props: CellRendererProps): unknown[] {
 
 function resolveInitial(props: CellRendererProps): Resolved {
   const kind = temporalKindOf(props.tool);
-  if (!kind) return { mode: 'text' };
+  if (!kind || !props.tool) return { mode: 'text' };
+  const declaredFamily = props.tool.hinted || props.tool.advisory ? null : props.tool.family;
   const fallbackShape = canonicalShape(kind);
   if (!isBlankCell(props.value)) {
-    const cell = readTemporalCell(props.value, kind);
+    const cell = readTemporalCellForTool(props.value, props.tool);
     if (!cell) return { mode: 'text' };
-    const shape = cell.encoding === 'text' ? cell.shape : fallbackShape;
-    return { mode: 'panel', kind, cell, column: null, shape, initialFields: cell.fields };
+    const shape = cell.encoding === 'text' || cell.encoding === 'zoned_text' ? cell.shape : fallbackShape;
+    return { mode: 'panel', kind, declaredFamily, cell, column: null, shape, initialFields: cell.fields };
+  }
+  const initialFields = todayCivil();
+  if (declaredFamily !== null) {
+    const shape = declaredEmptyShape(declaredFamily, sampleColumnValues(props));
+    if (!shape) return { mode: 'text' };
+    return { mode: 'panel', kind, declaredFamily, cell: null, column: null, shape, initialFields };
   }
   const column = detectColumnEncoding(sampleColumnValues(props), kind);
-  const initialFields = todayCivil();
   if (commitNewTemporal(column, kind, initialFields) === null) return { mode: 'text' };
   const shape = column.kind === 'text' && column.shape ? column.shape : fallbackShape;
-  return { mode: 'panel', kind, cell: null, column, shape, initialFields };
+  return { mode: 'panel', kind, declaredFamily: null, cell: null, column, shape, initialFields };
 }
 
 export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
@@ -97,14 +107,16 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
   }
 
   const { page, prop, value, onUpdate, onStopEditing, tableRef } = props;
-  const { kind, cell, column, shape } = initial;
+  const { kind, declaredFamily, cell, column, shape } = initial;
   const hasSelection = cell !== null || dirty;
 
   // Empty cells stay visually empty until the user picks a value.
   const draftText = cell
     ? String(writeTemporalCell(cell, draft))
     : dirty
-      ? String(newTemporalValue(column, kind, draft) ?? '')
+      ? declaredFamily
+        ? newDeclaredTemporalValue(declaredFamily, shape, draft)
+        : String((column ? newTemporalValue(column, kind, draft) : '') ?? '')
       : '';
 
   function close() {
@@ -115,12 +127,19 @@ export function TemporalCellEditor(props: Readonly<CellRendererProps>) {
   function commit(finalFields?: CivilFields) {
     if (closedRef.current) return;
     closedRef.current = true;
+    const fields = finalFields ?? draft;
+    const userChanged = dirtyRef.current || finalFields !== undefined;
+    if (!cell && declaredFamily) {
+      if (userChanged) onUpdate(page.id, prop.id, newDeclaredTemporalValue(declaredFamily, shape, fields));
+      close();
+      return;
+    }
     const res = commitDecision({
       cell,
       column,
       kind,
-      draft: finalFields ?? draft,
-      userChanged: dirtyRef.current || finalFields !== undefined,
+      draft: fields,
+      userChanged,
       original: value,
     });
     if (res.kind === 'write') onUpdate(page.id, prop.id, res.value);

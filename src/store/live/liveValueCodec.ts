@@ -27,6 +27,12 @@
 
 import { DATE_ONLY_TEXT, isCalendarTimestamp, isTimestampColumn } from './calendarDate';
 import { mysqlSetValues, tagsOfCell } from './liveTagColumns';
+import {
+  encodeContractDateValue,
+  isTemporalContractFamily,
+  systemViewerOffset,
+  type ViewerOffsetMinutes,
+} from './temporalZone';
 import type { SchemaProperty } from '../../component/types';
 // Type-only (erased at runtime): node:test never needs to resolve the alias.
 import type { PropertyValue } from '@notion-db/contract-types';
@@ -164,9 +170,17 @@ export function decodeLiveValue(
 
 /** Date cell → wire: `date` columns get YYYY-MM-DD, `datetime` columns get the
  *  full ISO string; without column metadata the stored string passes through. */
-export function encodeDateValue(value: PropertyValue, column?: LiveColumnSchema): unknown {
+export function encodeDateValue(
+  value: PropertyValue,
+  column?: LiveColumnSchema,
+  viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
+): unknown {
   const text = toDisplayString(value);
   if (text.trim() === '') return null;
+  const family = column?.contract?.family;
+  if (isTemporalContractFamily(family) && !column?.contract?.affinity) {
+    return encodeContractDateValue(text, family, viewerOffset);
+  }
   if (column && isTimestampColumn(column) && isCalendarTimestamp(text)) return text;
   // A column declared DATE (SQLite reports it as datetime) keeps a date-only edit as a
   // date: widening it to UTC midnight would store a time the user never typed.

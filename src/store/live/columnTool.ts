@@ -49,6 +49,8 @@ export interface ColumnTool {
   readonly auto: boolean;
   readonly engineOnly: boolean;
   readonly hinted: boolean;
+  /** The declared type name is not enforced by the engine, so the cell may hold any shape. */
+  readonly advisory: boolean;
 }
 
 export interface ToolView {
@@ -150,6 +152,7 @@ function buildTool(
     auto: engineOnly || auto === 'rowid' || auto === 'identity',
     engineOnly,
     hinted,
+    advisory: Boolean(affinity),
   });
 }
 

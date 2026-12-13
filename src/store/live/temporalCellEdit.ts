@@ -17,15 +17,24 @@ import {
   weekdayOf,
   type CivilFields,
 } from './civilCalendar';
-import { TOOL, type ColumnTool } from './columnTool';
+import { TOOL, type ColumnTool, type FamilyName } from './columnTool';
 import {
+  detectColumnEncoding,
   newTemporalValue,
   readTemporalCell,
+  readZonedTemporalCell,
   writeTemporalCell,
   type ColumnEncoding,
   type TemporalCell,
   type TemporalKind,
 } from './temporalEncoding';
+import { formatTemporalText, type TextShape } from './temporalText';
+import {
+  formatInstantInShape,
+  systemViewerOffset,
+  viewerFieldsToInstant,
+  type ViewerOffsetMinutes,
+} from './temporalZone';
 
 export type PanelTemporalKind = 'date' | 'datetime' | 'time';
 
@@ -41,15 +50,62 @@ export function isBlankCell(value: unknown): boolean {
   return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
 }
 
+/** Read a cell according to its ColumnTool (zoned viewer wall clock for `datetime_tz`). */
+export function readTemporalCellForTool(
+  value: unknown,
+  tool: ColumnTool | undefined,
+  viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
+): TemporalCell | null {
+  const kind = temporalKindOf(tool);
+  if (!tool || !kind) return null;
+  if (tool.family === 'datetime_tz') return readZonedTemporalCell(value, viewerOffset);
+  return readTemporalCell(value, kind);
+}
+
 export function usesTemporalEditor(
   propertyType: string,
   tool: ColumnTool | undefined,
   value: unknown,
 ): boolean {
-  if (propertyType !== 'text' || !tool || tool.shownAsText) return false;
+  if (!tool || tool.shownAsText) return false;
+  if (propertyType === 'date') {
+    if (tool.hinted || tool.advisory) return false;
+  } else if (propertyType !== 'text') {
+    return false;
+  }
   const kind = temporalKindOf(tool);
   if (!kind) return false;
-  return isBlankCell(value) || readTemporalCell(value, kind) !== null;
+  return isBlankCell(value) || readTemporalCellForTool(value, tool) !== null;
+}
+
+/** Output shape for a blank cell in a declared temporal column. */
+export function declaredEmptyShape(
+  family: FamilyName,
+  columnValues: Iterable<unknown>,
+): TextShape | null {
+  if (family === 'date') return { parts: 'date', separator: '', seconds: false, fraction: '', zone: '' };
+  if (family === 'time') return { parts: 'time', separator: '', seconds: true, fraction: '', zone: '' };
+  if (family === 'datetime') return { parts: 'date_time', separator: 'T', seconds: true, fraction: '', zone: '' };
+  if (family === 'datetime_tz') {
+    const col = detectColumnEncoding(columnValues, 'datetime');
+    if (col.kind === 'text' && col.shape && col.shape.zone) return col.shape;
+    return { parts: 'date_time', separator: 'T', seconds: true, fraction: '', zone: '+00:00' };
+  }
+  return null;
+}
+
+/** Format a newly picked value for a blank cell in a declared temporal column. */
+export function newDeclaredTemporalValue(
+  family: FamilyName,
+  shape: TextShape,
+  fields: CivilFields,
+  viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
+): string {
+  const clamped = clampDay(fields);
+  if (family === 'datetime_tz') {
+    return formatInstantInShape(viewerFieldsToInstant(clamped, viewerOffset), shape);
+  }
+  return formatTemporalText(clamped, shape);
 }
 
 export type TemporalCommit = { kind: 'write'; value: string | number } | { kind: 'unchanged' };
