@@ -19,6 +19,8 @@
 
 import React from 'react';
 import { useDatabaseStore } from '../../store/dbms/hardcoded/useDatabaseStore';
+import { cachedColumnHints, columnToolFor } from '../../store/live/columnTool';
+import { useColumnView } from '../../store/live/useColumnView';
 import { PropertyConfigPanel } from '../PropertyConfigPanel';
 import { SubPanelHeader } from './SubComponents';
 import { isDatabaseLocked } from '../../lib/lockGuards';
@@ -35,11 +37,13 @@ interface EditPropertiesScreenProps {
 /** Property list + anchored PropertyConfigPanel editor. */
 export function EditPropertiesScreen({ databaseId, viewId, onBack, onClose }: Readonly<EditPropertiesScreenProps>) {
   const { databases, addProperty } = useDatabaseStore();
+  const columnView = useColumnView(databaseId);
   const [editing, setEditing] = React.useState<{ propertyId: string; top: number; left: number } | null>(null);
   const database = databases[databaseId];
   if (!database) return null;
   const locked = isDatabaseLocked(database);
   const properties = Object.values(database.properties);
+  const hints = columnView.mode === 'smart' ? cachedColumnHints(database.properties) : undefined;
 
   const openEditor = (event: React.MouseEvent, propertyId: string) => {
     if (locked) return;
@@ -69,6 +73,7 @@ export function EditPropertiesScreen({ databaseId, viewId, onBack, onClose }: Re
       {editing && database.properties[editing.propertyId] && (
         <PropertyConfigPanel
           property={database.properties[editing.propertyId]}
+          tool={columnToolFor(database.properties[editing.propertyId], columnView, hints)}
           databaseId={databaseId}
           viewId={viewId}
           position={{ top: editing.top, left: editing.left }}

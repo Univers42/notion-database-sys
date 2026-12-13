@@ -73,19 +73,41 @@ const views = {
 
 const emptyHints: ReadonlyMap<string, FamilyName> = new Map();
 
+// Caveat: remembers the last Smart-mode hints per schema object so EditPropertiesScreen
+// can reuse what the grid already sampled without re-sampling or fetching. Returns
+// emptyHints if no view has rendered Smart mode for this schema yet.
+const cachedHints = new WeakMap<Readonly<Record<string, SchemaProperty>>, ReadonlyMap<string, FamilyName>>();
+
+/** Hints last computed by a grid/view for this schema object, or an empty map. */
+export function cachedColumnHints(
+  properties: Readonly<Record<string, SchemaProperty>>,
+): ReadonlyMap<string, FamilyName> {
+  return cachedHints.get(properties) ?? emptyHints;
+}
+
+/** One column's tool for a given view and optional column hints. */
+export function columnToolFor(
+  property: SchemaProperty,
+  view: ColumnView,
+  hints: ReadonlyMap<string, FamilyName> = emptyHints,
+): ColumnTool | null {
+  const [normal, text] = views[view.mode];
+  const asText = view.asText.has(property.id);
+  const hint = view.mode === 'smart' ? hints.get(property.id) : undefined;
+  const base = asText ? text : normal;
+  return resolveColumnTool(property, hint === undefined ? base : { mode: 'smart', hint, asText });
+}
+
 /** Every column's tool for one table. Properties without a type contract are absent. */
 export function columnTools(
   properties: Readonly<Record<string, SchemaProperty>>,
   view: ColumnView,
   hints: ReadonlyMap<string, FamilyName> = emptyHints,
 ): ReadonlyMap<string, ColumnTool> {
+  if (view.mode === 'smart') cachedHints.set(properties, hints);
   const tools = new Map<string, ColumnTool>();
-  const [normal, text] = views[view.mode];
   for (const property of Object.values(properties)) {
-    const asText = view.asText.has(property.id);
-    const hint = view.mode === 'smart' ? hints.get(property.id) : undefined;
-    const base = asText ? text : normal;
-    const tool = resolveColumnTool(property, hint === undefined ? base : { mode: 'smart', hint, asText });
+    const tool = columnToolFor(property, view, hints);
     if (tool) tools.set(property.id, tool);
   }
   return tools;
