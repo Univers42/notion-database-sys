@@ -81,7 +81,7 @@ export const REMIND_OFFSET_MIN: Record<string, number> = {
  */
 export function formatDateValue(
   value: unknown,
-  opts?: { format?: string; includeTime?: boolean },
+  opts?: { format?: string; includeTime?: boolean; typed24h?: boolean },
 ): string | null {
   if (value === null || value === undefined || value === '') return null;
   const d = parseCalendarDate(value);
@@ -89,7 +89,7 @@ export function formatDateValue(
   const entry = DATE_FORMATS.find(f => f.label === (opts?.format ?? DEFAULT_DATE_FORMAT)) ?? DATE_FORMATS[0];
   const base = formatWithPattern(d, entry.fmt);
   if (!opts?.includeTime) return base;
-  const clock = formatClock(value, d);
+  const clock = formatClock(value, d, { typed24h: opts.typed24h });
   return clock ? `${base} ${clock}` : base;
 }
 

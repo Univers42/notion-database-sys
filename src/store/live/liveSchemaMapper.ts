@@ -137,6 +137,9 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
   if (!column.inferred && isTimestampColumn(column)) {
     return { ...base, type: 'date', dateIncludeTime: true };
   }
+  if (!column.inferred && column.contract?.family === 'year' && !column.contract.affinity) {
+    return { ...base, type: 'number' };
+  }
   if (column.inferred || READ_ONLY_RENDERED_TYPES.has(column.normalized_type)) {
     return { ...base, type: 'id' };
   }

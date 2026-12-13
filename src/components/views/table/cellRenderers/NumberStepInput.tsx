@@ -18,6 +18,7 @@ import {
   commitNumberText, editableNumberText, isLockedNumber, isNumberTool, numberRefusalText,
   numberRuleOf, stepTypedNumber, type NumberRefusal,
 } from '../../../../store/live/numberCellEdit';
+import { validateTemporalTextInput } from '../../../../store/live/temporalCellEdit';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
 import type { CellRendererProps } from '../CellRenderer';
@@ -43,10 +44,13 @@ function useNumberEdit(props: Props) {
   const committed = useRef(false);
   const rule = numberRuleOf(tool, nullable);
 
-  function refuse(reason: NumberRefusal) {
+  function refuseMessage(message: string) {
     setInvalid(true);
-    input.current?.setCustomValidity(numberRefusalText(reason, rule));
+    input.current?.setCustomValidity(message);
     input.current?.reportValidity();
+  }
+  function refuse(reason: NumberRefusal) {
+    refuseMessage(numberRefusalText(reason, rule));
   }
   function change(text: string) {
     setInvalid(false);
@@ -62,12 +66,14 @@ function useNumberEdit(props: Props) {
     if (committed.current) return;
     committed.current = true;
     if (!readOnly && action !== 'Escape') {
-      const result = commitNumberText(local, value, tool, nullable);
-      if (result.kind === 'refused' && action === 'Enter') {
+      const zoneErr = validateTemporalTextInput(local, tool);
+      const result = zoneErr ? null : commitNumberText(local, value, tool, nullable);
+      const error = zoneErr ?? (result?.kind === 'refused' ? numberRefusalText(result.reason, rule) : null);
+      if (error && action === 'Enter') {
         committed.current = false;
-        return refuse(result.reason);
+        return refuseMessage(error);
       }
-      if (result.kind === 'write') onChange(result.value);
+      if (!error && result?.kind === 'write') onChange(result.value);
     }
     onStop();
     if (action !== 'blur') tableRef.current?.focus();

@@ -27,8 +27,9 @@ import type { CellRendererProps } from '../CellRenderer';
 import type { PropertyValue } from '../../../../types/database';
 import { ArrowUpRight } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
-import { formatLiveNumber } from '../../../../utils/format';
+import { formatLiveNumber, formatYearValue } from '../../../../utils/format';
 import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
+import { validateTemporalTextInput } from '../../../../store/live/temporalCellEdit';
 import { textCapOf } from '../../../../store/live/textCap';
 import { InlineInput } from './InlineInput';
 
@@ -56,8 +57,11 @@ const TITLE_CELL_WRAP = 'text-sm text-ink min-h-[20px] flex-1 min-w-0 font-mediu
 export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
   const { prop, page, value, isEditing, wrapContent, onUpdate, onStopEditing, onOpenPage, tableRef, databaseId } = p;
   if (isEditing) {
+    const validate = p.tool && !p.tool.advisory && !p.tool.hinted
+      ? (text: string) => validateTemporalTextInput(text, p.tool)
+      : undefined;
     return (
-      <InlineInput cap={textCapOf(p.tool)} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
+      <InlineInput cap={textCapOf(p.tool)} validate={validate} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
         tableRef={tableRef} multiline={prop.type === 'text' || prop.type === 'title'} />
     );
   }
@@ -93,11 +97,13 @@ export function renderNumber(p: CellRendererProps): React.ReactNode {
         onStop={onStopEditing} tableRef={tableRef} className={cn("tabular-nums text-ink")} />
     );
   }
+  const isYear = prop.typeContract?.family === 'year' && !prop.typeContract.affinity;
   const liveCell = liveNullOrBlank(value, databaseId);
   return (
     <div className={cn("text-sm text-ink tabular-nums truncate")}>
       {liveCell !== undefined ? liveCell
-        : value != null && value !== '' ? formatLiveNumber(value, isLiveDatabaseId(databaseId))
+        : value != null && value !== ''
+          ? (isYear ? formatYearValue(value) : formatLiveNumber(value, isLiveDatabaseId(databaseId)))
         : <span className={cn("text-ink-muted")}>Empty</span>}
     </div>
   );

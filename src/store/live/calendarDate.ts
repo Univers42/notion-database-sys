@@ -56,15 +56,43 @@ export function isCalendarTimestamp(value: string): boolean {
   return TIMESTAMP.test(value);
 }
 
-export function formatClock(source: unknown, date = parseCalendarDate(source)): string {
+function trimFraction(raw: string | undefined): string {
+  return raw ? raw.replace(/\.?0+$/, '') : '';
+}
+
+function formatClock24(hhmm: string, seconds: number, rawSeconds: string | undefined, fraction: string): string {
+  if (fraction) {
+    const secText = rawSeconds ?? String(seconds).padStart(2, '0');
+    return `${hhmm}:${secText}${fraction}`;
+  }
+  if (seconds > 0) {
+    const secText = rawSeconds ?? String(seconds).padStart(2, '0');
+    return `${hhmm}:${secText}`;
+  }
+  return hhmm;
+}
+
+export function formatClock(
+  source: unknown,
+  date = parseCalendarDate(source),
+  opts?: { typed24h?: boolean },
+): string {
   if (typeof source === 'string' && DATE_ONLY_TEXT.test(source)) return '';
   if (!date) return '';
   // A wall clock can fall inside a DST gap in the viewer's zone.
   const parts = typeof source === 'string' && TIMESTAMP.exec(source);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (opts?.typed24h) {
+    const fraction = parts ? trimFraction(parts[4]) : '';
+    if (parts && !parts[5]) {
+      return formatClock24(parts[2], Number(parts[3] ?? 0), parts[3], fraction);
+    }
+    const hhmm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    return formatClock24(hhmm, date.getSeconds(), undefined, fraction);
+  }
   if (parts && !parts[5]) return parts[2] + (Number(parts[3]) ? ':' + parts[3] : '');
   // An instant is shown on the viewer's clock, in the app's 12-hour form; only a
   // wall clock with no zone (above) keeps the engine's own text.
-  const pad = (n: number) => String(n).padStart(2, '0');
   const hours = date.getHours();
   const seconds = date.getSeconds();
   return `${hours % 12 || 12}:${pad(date.getMinutes())}${seconds ? ':' + pad(seconds) : ''} ${hours < 12 ? 'AM' : 'PM'}`;

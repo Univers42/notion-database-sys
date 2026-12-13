@@ -14,7 +14,7 @@ import { isLiveDatabaseId } from '../../../store/live/liveTypes';
 import React from 'react';
 import { Paperclip } from 'lucide-react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
-import { formatLiveNumber, safeDateFormat } from '../../../utils/format';
+import { formatLiveNumber, formatYearValue, safeDateFormat } from '../../../utils/format';
 import { formatDateValue } from '../timeline/timelineDatePickerTypes';
 import { safeString } from '../../../utils/safeString';
 import type { Page, SchemaProperty, PropertyValue } from '../../../types/database';
@@ -88,8 +88,9 @@ export function CardPropertyValue({ prop, val, page, databaseId, wrap }: Readonl
     }
     case 'date':
     case 'due_date': {
+      const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
       const label = prop.dateIncludeTime || prop.dateFormat
-        ? formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime })
+        ? formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h })
         : safeDateFormat(val);
       return <span className={cn('text-xs text-ink-body')}>{label ?? safeString(val)}</span>;
     }
@@ -112,6 +113,9 @@ export function CardPropertyValue({ prop, val, page, databaseId, wrap }: Readonl
         </span>
       );
     case 'number': {
+      if (prop.typeContract?.family === 'year' && !prop.typeContract.affinity) {
+        return <span className={cn('text-xs text-ink-body tabular-nums')}>{formatYearValue(val)}</span>;
+      }
       if (isLiveDatabaseId(databaseId)) {
         return <span className={cn('text-xs text-ink-body tabular-nums')}>{formatLiveNumber(val, true)}</span>;
       }

@@ -34,6 +34,17 @@ export function formatNumber(val: number): string {
   return val.toLocaleString();
 }
 
+/** Format a year value without thousands separators, padding `0` to `0000`. */
+export function formatYearValue(value: unknown): string {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 9999) {
+    return String(value).padStart(4, '0');
+  }
+  if (typeof value === 'string' && /^\d{1,4}$/.test(value.trim())) {
+    return value.trim().padStart(4, '0');
+  }
+  return String(value);
+}
+
 /** Shared number-cell formatting for live exact and ordinary/friendly views. */
 export function formatLiveNumber(value: unknown, isLiveRow: boolean): string {
   if (typeof value === 'string') {
@@ -158,13 +169,17 @@ export function toDateInputValue(value: unknown): string {
  */
 export function formatCellValue(val: PropertyValue, prop: SchemaProperty, isLiveRow = false): string {
   if (val === undefined || val === null || val === '') return '—';
-  if (prop.type === 'number') return formatLiveNumber(val, isLiveRow);
+  if (prop.type === 'number') {
+    if (prop.typeContract?.family === 'year' && !prop.typeContract.affinity) return formatYearValue(val);
+    return formatLiveNumber(val, isLiveRow);
+  }
   if (prop.type === 'select' || prop.type === 'status') {
     const opt = prop.options?.find(o => o.id === val);
     return opt?.value ?? safeString(val);
   }
   if (prop.type === 'date') {
-    return formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime }) ?? '—';
+    const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
+    return formatDateValue(val, { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h }) ?? '—';
   }
   if (prop.type === 'checkbox') return val ? '✓' : '—';
   if (typeof val === 'object') return JSON.stringify(val);

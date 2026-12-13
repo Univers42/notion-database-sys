@@ -27,6 +27,19 @@ export function systemViewerOffset(utcSeconds: number): number {
   return offset === 0 ? 0 : offset;
 }
 
+/** Format the viewer's offset at `utcSeconds` as `+HH:MM` / `-HH:MM`. */
+export function formatViewerOffset(
+  utcSeconds: number,
+  viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
+): string {
+  const mins = viewerOffset(utcSeconds);
+  const sign = mins < 0 ? '-' : '+';
+  const abs = Math.abs(mins);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}:${mm}`;
+}
+
 export function parseZoneOffsetMinutes(zone: string): number | null {
   if (zone === '') return null;
   if (zone === 'Z') return 0;

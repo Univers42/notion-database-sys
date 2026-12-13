@@ -24,6 +24,8 @@ export interface NumberRule {
   min: string | null;
   max: string | null;
   nullable: boolean;
+  /** MySQL/MariaDB YEAR accepts 0000 outside 1901–2155. */
+  allowZero?: boolean;
 }
 
 export type NumberParse =
@@ -107,6 +109,7 @@ function renderDecimal(decimal: Decimal, trimZeros: boolean): string {
 }
 
 function outsideRange(text: string, rule: NumberRule): boolean {
+  if (rule.allowZero && compareNumberText(text, '0') === 0) return false;
   if (rule.min !== null && compareNumberText(text, rule.min) < 0) return true;
   return rule.max !== null && compareNumberText(text, rule.max) > 0;
 }
@@ -162,6 +165,10 @@ export function stepNumberText(text: string | null, direction: 1 | -1, rule: Num
     return canonicalForRule(clampToRange(started, rule), rule.scale);
   }
   const current = decimalOf(text);
+  if (rule.allowZero) {
+    if (compareNumberText(text, '0') === 0 && direction === 1 && rule.min !== null) return rule.min;
+    if (rule.min !== null && compareNumberText(text, rule.min) === 0 && direction === -1) return '0';
+  }
   if (outsideRange(text, rule)) {
     // Existing data outside the bounds must not be rewritten: a step toward the
     // range moves by exactly one step (never jumps to the bound), a step away is a no-op.

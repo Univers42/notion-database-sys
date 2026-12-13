@@ -28,7 +28,7 @@ import {
   type TemporalCell,
   type TemporalKind,
 } from './temporalEncoding';
-import { formatTemporalText, type TextShape } from './temporalText';
+import { formatTemporalText, parseTemporalText, type TextShape } from './temporalText';
 import {
   formatInstantInShape,
   systemViewerOffset,
@@ -60,6 +60,17 @@ export function readTemporalCellForTool(
   if (!tool || !kind) return null;
   if (tool.family === 'datetime_tz') return readZonedTemporalCell(value, viewerOffset);
   return readTemporalCell(value, kind);
+}
+
+export const NO_ZONE_ERROR = 'This column has no time zone. Remove the zone or type the local time.';
+const UNZONED_FAMILIES = new Set<FamilyName>(['datetime', 'date', 'time', 'year']);
+
+/** Refuse explicit zone suffixes (`Z`, `+hh:mm`, `-hh:mm`, `+hhmm`) on unzoned columns. */
+export function validateTemporalTextInput(text: string, tool: ColumnTool | undefined): string | null {
+  if (!tool || tool.advisory || tool.hinted || !UNZONED_FAMILIES.has(tool.family)) return null;
+  const parsed = parseTemporalText(text.trim());
+  if (parsed && parsed.shape.zone !== '') return NO_ZONE_ERROR;
+  return null;
 }
 
 export function usesTemporalEditor(

@@ -88,6 +88,22 @@ async function keepOrGiveUp(context: LiveCellWriteContext, item: ReadyCell): Pro
   return false;
 }
 
+const MAX_REASON_LENGTH = 200;
+
+/** Plain-text, single-line rejection reason from a 409/4xx response body. */
+export function serverRejectionReason(status: number, body: unknown): string {
+  const raw = body !== null && typeof body === 'object' && 'message' in body ? body.message : undefined;
+  if (typeof raw === 'string') {
+    const oneLine = raw.replace(/[\r\n\t]+/g, ' ').trim();
+    if (oneLine) {
+      return oneLine.length > MAX_REASON_LENGTH
+        ? `${oneLine.slice(0, MAX_REASON_LENGTH - 1)}…`
+        : oneLine;
+    }
+  }
+  return status === 409 ? 'server constraint' : `rejected (HTTP ${status})`;
+}
+
 async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): Promise<boolean> {
   // `resource` is a /txn-only field (the table rides in the URL here) and the
   // single-op DTO is forbidNonWhitelisted: sending it is a guaranteed 400.
@@ -100,7 +116,7 @@ async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): P
     if (affected === 0) await reconcileLiveCell(context, item.entry, item.table, 'row vanished or not owned');
     return false;
   }
-  const reason = result.status === 409 ? 'server constraint' : `rejected (HTTP ${result.status})`;
+  const reason = serverRejectionReason(result.status, result.body);
   await reconcileLiveCell(context, item.entry, item.table, reason);
   return false;
 }

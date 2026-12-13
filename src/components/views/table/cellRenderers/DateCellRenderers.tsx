@@ -19,6 +19,7 @@ import {
   type DateFormatLabel, type RemindOption,
 } from '../../timeline/timelineDatePickerTypes';
 import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { formatViewerOffset } from '../../../../store/live/temporalZone';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
 import { liveNullOrBlank } from './TextCellRenderers';
@@ -53,7 +54,8 @@ export function DateCellEditor({ page, prop, value, onUpdate, onStopEditing, dat
 
   const currentDate = parseCalendarDate(value);
   const endDate = parseCalendarDate(prop.endPropertyId ? page.properties[prop.endPropertyId] : null);
-  const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime };
+  const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
+  const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h };
   const serializeDate = (date: Date, id = prop.id) =>
     serializeCalendarEdit(date, id === prop.id ? value : page.properties[id], !!prop.dateIncludeTime);
   const persist = (updates: Record<string, unknown>) =>
@@ -135,15 +137,25 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
         onStopEditing={onStopEditing} databaseId={databaseId} storeApi={storeApi} tableRef={tableRef} />
     );
   }
-  const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime };
+  const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
+  const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h };
   const label = formatDateValue(value, fmtOpts);
   const endLabel = prop.endPropertyId ? formatDateValue(page.properties[prop.endPropertyId], fmtOpts) : null;
+  const isInstant = typed24h && prop.typeContract?.family === 'datetime_tz' && prop.dateIncludeTime && label !== null;
+  const parsedInstant = isInstant ? parseCalendarDate(value) : null;
+  const zoneOffset = parsedInstant ? formatViewerOffset(Math.floor(parsedInstant.getTime() / 1000)) : null;
   const liveCell = liveNullOrBlank(value, databaseId);
   return (
     <div className={cn("text-sm text-ink-body truncate whitespace-nowrap")}>
       {liveCell !== undefined ? liveCell
         : label
-          ? `${label}${endLabel ? ` → ${endLabel}` : ''}`
+          ? (
+            <>
+              {label}
+              {zoneOffset && <span className={cn("text-ink-muted")}>{` ${zoneOffset}`}</span>}
+              {endLabel ? ` → ${endLabel}` : ''}
+            </>
+          )
           : <span className={cn("text-ink-muted")}>{value ? safeString(value) : 'Empty'}</span>}
     </div>
   );

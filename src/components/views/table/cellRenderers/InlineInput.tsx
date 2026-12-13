@@ -95,21 +95,30 @@ function withCounter(editor: React.ReactElement, text: string, cap: TextCap, id:
 /** Inline input that buffers locally while the user types; commits on blur or
  *  Enter. `multiline` (title and text properties) renders a textarea instead: Shift+Enter
  *  inserts a newline and typing continues in the cell; plain Enter commits. */
-export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false, cap }: Readonly<{
+export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false, cap, validate }: Readonly<{
   type?: string; value: PropertyValue; onChange: (v: PropertyValue) => void; onStop: () => void;
   tableRef: React.RefObject<HTMLDivElement | null>; className?: string; placeholder?: string; step?: string; multiline?: boolean; cap?: TextCap | null;
+  validate?: (text: string) => string | null;
 }>) {
   const { local, text, change, end } = useTextDraft(value, cap);
+  const [error, setError] = useState<string | null>(null);
   const counterId = React.useId();
   const committed = useRef(false);
 
   const commit = useCallback(() => {
     if (committed.current) return;
+    if (validate) {
+      const err = validate(local);
+      if (err) {
+        setError(err);
+        return;
+      }
+    }
     committed.current = true;
     const out = inlineCommitValue(local, type, value);
     if (out !== undefined) onChange(out);
     onStop();
-  }, [local, type, value, onChange, onStop]);
+  }, [local, type, value, onChange, onStop, validate]);
 
   function keyDown(e: React.KeyboardEvent<Editor>) {
     if (cap && e.nativeEvent.isComposing) return;
@@ -117,16 +126,17 @@ export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, 
       // Claim Enter so the surrounding page editor cannot move the caret.
       e.preventDefault();
       commit();
-      tableRef.current?.focus();
+      if (committed.current) tableRef.current?.focus();
     }
     if (e.key === 'Escape') { committed.current = true; onStop(); tableRef.current?.focus(); }
   }
 
   const shared = {
     name: 'cell-value', ref: focusAtEnd, value: text, placeholder,
-    onChange: (e: React.ChangeEvent<Editor>) => { committed.current = false; change(e); },
+    onChange: (e: React.ChangeEvent<Editor>) => { committed.current = false; setError(null); change(e); },
     onCompositionEnd: cap?.hard ? end : undefined, onBlur: commit, onKeyDown: keyDown,
     'aria-describedby': cap ? counterId : undefined,
+    'aria-invalid': error ? true : undefined,
     className: cn('block w-full bg-transparent outline-none text-sm', multiline && 'resize-none', cap ? 'pr-12' : undefined, className),
   };
   // data-writing-surface: the cell's own frame already shows focus; the host's
@@ -134,5 +144,12 @@ export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, 
   const editor = multiline
     ? <textarea {...shared} data-writing-surface rows={Math.min(text.split('\n').length, 8)} />
     : <input {...shared} data-writing-surface type={type} step={step} />;
-  return cap ? withCounter(editor, text, cap, counterId) : editor;
+  const field = cap ? withCounter(editor, text, cap, counterId) : editor;
+  if (!error) return field;
+  return (
+    <div className={cn('w-full min-w-0')}>
+      {field}
+      <div role="alert" className={cn('text-[11px] text-danger-text mt-0.5 leading-tight')}>{error}</div>
+    </div>
+  );
 }

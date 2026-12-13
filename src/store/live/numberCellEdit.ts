@@ -18,6 +18,9 @@ import {
 
 const free: NumberRule = { scale: null, min: null, max: null, nullable: true };
 
+// MySQL 8.0 / MariaDB YEAR(4) documented range: 1901–2155, plus 0000.
+export const MYSQL_YEAR_RANGE = { min: '1901', max: '2155', zero: '0' } as const;
+
 export function isNumberTool(tool: ColumnTool | undefined): tool is ColumnTool {
   return tool?.kind === TOOL.integer || tool?.kind === TOOL.year
     || tool?.kind === TOOL.decimal || tool?.kind === TOOL.float;
@@ -28,16 +31,25 @@ export function usesNumberEditor(propertyType: string, tool: ColumnTool | undefi
   return propertyType === 'text' && isNumberTool(tool);
 }
 
+export function isDeclaredYear(tool: ColumnTool): boolean {
+  return tool.family === 'year' && !tool.advisory && !tool.hinted;
+}
+
 export function numberRuleOf(tool: ColumnTool, nullable: boolean): NumberRule {
   if (!isNumberTool(tool)) return { ...free, nullable };
   const { kind, min, max } = tool;
   const scale = kind === TOOL.integer || kind === TOOL.year ? 0 : kind === TOOL.decimal ? tool.scale : null;
+  if (isDeclaredYear(tool) && min === null && max === null) {
+    return { scale, min: MYSQL_YEAR_RANGE.min, max: MYSQL_YEAR_RANGE.max, nullable, allowZero: true };
+  }
   return { scale, min, max, nullable };
 }
 
 export function editableNumberText(value: unknown, tool: ColumnTool): string | null | undefined {
   if (typeof value === 'string' && !value.trim()) return null;
-  return cellNumberText(value, tool.kind === TOOL.float);
+  const text = cellNumberText(value, tool.kind === TOOL.float);
+  if (isDeclaredYear(tool) && text === '0') return '0000';
+  return text;
 }
 
 export type NumberRefusal =
@@ -98,7 +110,8 @@ export function stepTypedNumber(
 ): { text: string } | { reason: NumberRefusal } {
   const parsed = parseNumberText(input, free);
   if (!parsed.ok) return { reason: parsed.reason };
-  return { text: stepNumberText(parsed.text, direction, numberRuleOf(tool, nullable)) };
+  const next = stepNumberText(parsed.text, direction, numberRuleOf(tool, nullable));
+  return { text: isDeclaredYear(tool) && next === '0' ? '0000' : next };
 }
 
 export function inexactNumberText(raw: string): string | undefined {
@@ -116,6 +129,7 @@ export function numberRefusalText(reason: NumberRefusal, rule: NumberRule): stri
       if (scale === 0) return 'This column holds whole numbers only.';
       return `This column keeps at most ${scale} decimal${scale === 1 ? '' : 's'}.`;
     case 'out_of_range':
+      if (rule.allowZero && min !== null && max !== null) return `Enter 0000 or a year between ${min} and ${max}.`;
       if (min === null) return `Enter a number of at most ${max}.`;
       if (max === null) return `Enter a number of at least ${min}.`;
       return `Enter a number between ${min} and ${max}.`;
