@@ -1,13 +1,20 @@
 // What an insert into an attached table needs: which columns the owner must fill, and how the
 // text they typed becomes the value the router expects for the column's type.
-import { HIDDEN_LIVE_COLUMNS, pickTitleColumn } from "./liveSchemaMapper";
+import { resolveColumnTool, type ColumnTool } from "./columnTool";
+import { HIDDEN_LIVE_COLUMNS, mapLiveColumn, pickTitleColumn } from "./liveSchemaMapper";
 import { emitLiveWriteNotice } from "./liveNotice";
 import type { LiveWriteResult } from "./liveWriteClient";
 import { bigintWireValue, type LiveColumnSchema, type LiveTableSchema } from "./liveTypes";
+import { commitNumberText, isNumberTool, numberRefusalText, numberRuleOf } from "./numberCellEdit";
+import { countChars, textCapOf } from "./textCap";
+
+function columnToolOf(column: LiveColumnSchema): ColumnTool | undefined {
+  return resolveColumnTool(mapLiveColumn(column, ""), { mode: "raw", asText: false }) ?? undefined;
+}
 
 export function liveInsertColumns(table: LiveTableSchema): LiveColumnSchema[] {
   return table.columns.filter(column =>
-    column.name !== "_id" && !HIDDEN_LIVE_COLUMNS.has(column.name) && column.contract?.auto !== "identity_always");
+    column.name !== "_id" && !HIDDEN_LIVE_COLUMNS.has(column.name) && !columnToolOf(column)?.engineOnly);
 }
 
 function hasAutoContract(column: LiveColumnSchema): boolean {
@@ -66,20 +73,42 @@ export function convert(column: LiveColumnSchema, text: string): string | number
   throw new Error('Unsupported cell value.');
 }
 
-export function liveInsertValue(column: LiveColumnSchema, text: string): unknown {
+function fallbackNumberValue(column: LiveColumnSchema, text: string): number | string | undefined {
   const value = Number(text);
+  switch (column.normalized_type) {
+    case "integer": return Number.isSafeInteger(value) ? value : undefined;
+    case "bigint": return /^-?\d+$/.test(text) ? bigintWireValue(text) : undefined;
+    case "float":
+    case "decimal": return Number.isFinite(value) ? value : undefined;
+    default: return undefined;
+  }
+}
+
+function insertNumberValue(column: LiveColumnSchema, text: string): number | string | null {
+  const tool = columnToolOf(column);
+  if (!isNumberTool(tool)) {
+    const fallback = fallbackNumberValue(column, text);
+    if (fallback !== undefined) return fallback;
+    throw new Error(`Enter a valid ${column.normalized_type} value for ${column.name}.`);
+  }
+  // Decimal and bigint keep exact text encoding so digits beyond 2^53 are never rounded.
+  const previous = column.normalized_type === "decimal" || column.normalized_type === "bigint" ? "" : undefined;
+  const result = commitNumberText(text, previous, tool, column.nullable);
+  if (result.kind === "write") return result.value;
+  if (result.kind === "refused") {
+    throw new Error(numberRefusalText(result.reason, numberRuleOf(tool, column.nullable)));
+  }
+  throw new Error(`Enter a valid ${column.normalized_type} value for ${column.name}.`);
+}
+
+export function liveInsertValue(column: LiveColumnSchema, text: string): unknown {
   switch (column.normalized_type) {
     case "boolean": return text === "true";
     case "integer":
-      if (Number.isSafeInteger(value)) return value;
-      break;
     case "bigint":
-      if (/^-?\d+$/.test(text)) return bigintWireValue(text);
-      break;
     case "float":
     case "decimal":
-      if (Number.isFinite(value)) return value;
-      break;
+      return insertNumberValue(column, text);
     case "array":
     case "json":
       try {
@@ -89,7 +118,13 @@ export function liveInsertValue(column: LiveColumnSchema, text: string): unknown
         break;
       }
       break;
-    default: return text;
+    default: {
+      const cap = textCapOf(columnToolOf(column));
+      if (cap?.hard && countChars(text) > cap.max) {
+        throw new Error(`${column.name} holds at most ${cap.max} characters.`);
+      }
+      return text;
+    }
   }
   throw new Error(`Enter a valid ${column.normalized_type} value for ${column.name}.`);
 }
