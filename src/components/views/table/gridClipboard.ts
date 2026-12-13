@@ -121,6 +121,11 @@ function parseDate(text: string): string | undefined {
 const PASTABLE_TYPES = new Set(['title', 'text', 'email', 'url', 'phone', 'number', 'checkbox',
   'select', 'status', 'multi_select', 'date', 'due_date']);
 
+function clearPropertyValue(prop: SchemaProperty): unknown {
+  // Local checkboxes omit nullable and must still clear to false.
+  return prop.type === 'checkbox' && prop.nullable === true ? null : clearValueFor(prop.type);
+}
+
 /** The stored value pasted text becomes in `prop`, or undefined to leave the
  *  cell unchanged (computed, read-only, or unparseable text). */
 export function parsePastedValue(
@@ -135,7 +140,7 @@ export function parsePastedValue(
     return result.kind === 'write' ? result.value : undefined;
   }
   const trimmed = text.trim();
-  if (!trimmed && PASTABLE_TYPES.has(prop.type)) return clearValueFor(prop.type);
+  if (!trimmed && PASTABLE_TYPES.has(prop.type)) return clearPropertyValue(prop);
   const cap = textCapOf(tool);
   const fitsCap = (s: string) => !cap?.hard || countChars(s) <= cap.max;
   switch (prop.type) {
@@ -230,7 +235,7 @@ export function planClear(
       const page = pages[r];
       const tool = prop ? tools.get(prop.id) : undefined;
       if (prop && page && !tool?.readOnly && !tool?.engineOnly && isClearableType(prop.type)) {
-        writes.push({ pageId: page.id, propId: prop.id, value: clearValueFor(prop.type) });
+        writes.push({ pageId: page.id, propId: prop.id, value: clearPropertyValue(prop) });
       }
     }
   }
