@@ -74,6 +74,7 @@ export function useColumnResize(viewId: string, tableRef: React.RefObject<HTMLDi
       if (rafId) cancelAnimationFrame(rafId);
       // The commit re-renders the same width; until then the cells must show it.
       apply(latestWidth);
+      delete tableRef.current?.dataset.colResizing;
       setResizingCol(null);
       const store = storeApi.getState();
       const curView = store.views[viewId];
@@ -86,6 +87,8 @@ export function useColumnResize(viewId: string, tableRef: React.RefObject<HTMLDi
       document.removeEventListener('mouseup', handleUp);
     };
 
+    // MemoTableRow skips painting off-screen cell contents while this is set.
+    if (tableRef.current) tableRef.current.dataset.colResizing = 'true';
     setResizingCol(propId);
     document.addEventListener('mousemove', handleMove);
     document.addEventListener('mouseup', handleUp);

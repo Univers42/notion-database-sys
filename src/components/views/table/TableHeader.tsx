@@ -102,7 +102,7 @@ export function TableHeader({
     <thead role="rowgroup" className={cn("sticky top-0 z-30")}>
       <tr role="row" className={cn("bg-surface-secondary [&>th]:border-b [&>th]:border-line")}>
         {showRowNumbers && (
-          <th role="columnheader" className={cn("w-10 px-2 py-2 text-xs font-medium text-ink-muted border-r border-line bg-surface-secondary text-center")}>#</th>
+          <th role="columnheader" className={cn("w-10 min-w-10 px-2 py-2 text-xs font-medium text-ink-muted border-r border-line bg-surface-secondary text-center")}>#</th>
         )}
         {visibleProps.map(prop => {
           // A resize drag rewrites this width in place through data-col (useColumnResize).

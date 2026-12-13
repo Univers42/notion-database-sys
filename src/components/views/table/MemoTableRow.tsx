@@ -187,7 +187,7 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
           the row controls float over the first cell's left edge on hover, so an
           empty column never draws a border that group rows interrupt. */}
       {showRowNumbers && (
-        <td role="gridcell" className={cn("w-10 px-1 py-1.5 border-r border-b border-line text-center align-middle relative")}>
+        <td role="gridcell" className={cn("w-10 min-w-10 px-1 py-1.5 border-r border-b border-line text-center align-middle relative")}>
           <span className={cn("text-xs text-ink-muted tabular-nums group-hover:opacity-0")}>{rowIdx + 1}</span>
           {controls}
         </td>
@@ -230,10 +230,14 @@ export const MemoTableRow = React.memo(function MemoTableRow(props: MemoTableRow
             {/* A wide table scrolls most columns out of view, yet every repaint
                 still recorded their cells: a column resize dropped 1 frame in 4
                 (31/118 > 16.7 ms on live). Skipping offscreen contents: 3/118.
-                The focused cell opts out, since containment clips its editor.
-                Caveat: a wrapped cell never shown keeps a 20 px height until it
-                scrolls into view, so a row can grow when it does. */}
-            <div className={cn(isFocused || isEditing ? undefined : '[content-visibility:auto] [contain-intrinsic-size:auto_20px]')}>
+                Only while a column is dragged (useColumnResize flags the table):
+                left on, a fast scroll showed rows before their contents were
+                drawn (blank cells on 36/36 moving frames of sakila customer;
+                0/36 with it off). The focused cell opts out, since containment
+                clips its editor.
+                Caveat: during a drag a wrapped cell off screen counts as 20 px
+                tall, so a row can change height until the drag ends. */}
+            <div className={cn(isFocused || isEditing ? undefined : '[[data-col-resizing]_&]:[content-visibility:auto] [[data-col-resizing]_&]:[contain-intrinsic-size:auto_20px]')}>
               {renderCellContent(cellProps)}
             </div>
             {colIdx === 0 && !showRowNumbers && !isEditing && controls}
