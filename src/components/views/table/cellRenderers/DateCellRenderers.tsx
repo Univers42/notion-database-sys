@@ -18,7 +18,7 @@ import {
   formatDateValue, DEFAULT_DATE_FORMAT,
   type DateFormatLabel, type RemindOption,
 } from '../../timeline/timelineDatePickerTypes';
-import { advisoryDateLabel, parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { advisoryDateLabel, isAdvisoryDateTool, parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
 import { formatViewerOffset } from '../../../../store/live/temporalZone';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
@@ -139,7 +139,7 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
   }
   const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h };
-  const labelFor = (raw: unknown) => p.tool?.advisory && !p.tool.hinted
+  const labelFor = (raw: unknown) => isAdvisoryDateTool(p.tool)
     ? advisoryDateLabel(raw, p.tool, (source, opts) => formatDateValue(source, { ...fmtOpts, ...opts }))
     : formatDateValue(raw, fmtOpts);
   const label = labelFor(value);

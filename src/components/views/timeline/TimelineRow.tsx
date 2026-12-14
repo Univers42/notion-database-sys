@@ -10,6 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import React from 'react';
 import type { Page } from '../../../types/database';
 import {
@@ -50,7 +51,8 @@ export function TimelineRow({
   statusProp, getPageTitle, dragState, hoverRow, setHoverRow,
   days, onLaneDraw, onLaneKeySet, handlePointerDown, openDatePicker,
 }: TimelineRowProps) {
-  const bar = getBarGeometry(page, startPropId, endPropId, startDate, config, zoomLevel);
+  const properties = useDatabaseStore(state => state.databases[page.databaseId]?.properties);
+  const bar = getBarGeometry(page, startPropId, endPropId, startDate, config, zoomLevel, properties);
   const { colorSet, statusLabel, dateLabel } = computeBarMeta(
     page.properties, startPropId, endPropId, statusProp, getPageTitle(page),
   );

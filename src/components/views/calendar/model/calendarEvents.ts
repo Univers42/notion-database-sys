@@ -13,6 +13,7 @@
 // ─── calendarEvents — property resolution + page→event normalization ────────
 // Pure (no React/DOM; type-only imports).
 
+import { storedDateText } from '../../../../store/live/storedDateText';
 import { parseCalendarDate } from '../../../../store/live/calendarDate';
 import type { Page, SchemaProperty } from '../../../../types/database';
 import type { CalEvent, DayKey } from './calendarTypes';
@@ -54,11 +55,14 @@ export function pageToEvent(
   page: Page,
   startPropId: string,
   endPropId: string | null,
+  properties?: Record<string, SchemaProperty>,
 ): CalEvent | null {
-  const start = parseIso(page.properties[startPropId]);
+  const startIso = storedDateText(page.properties[startPropId], properties?.[startPropId]);
+  const start = parseIso(startIso);
   if (!start) return null;
   const startKey = toDayKey(start);
-  const endRaw = endPropId ? parseIso(page.properties[endPropId]) : null;
+  const endIso = endPropId ? storedDateText(page.properties[endPropId], properties?.[endPropId]) : null;
+  const endRaw = parseIso(endIso);
   const endKey = endRaw ? toDayKey(endRaw) : startKey;
   const ranged = Boolean(endRaw) && endKey > startKey;
   return {
@@ -66,8 +70,8 @@ export function pageToEvent(
     startKey,
     endKey: ranged ? endKey : startKey,
     isRanged: Boolean(endRaw) && endKey >= startKey,
-    startIso: String(page.properties[startPropId]),
-    endIso: endRaw && endKey >= startKey ? String(page.properties[endPropId as string]) : null,
+    startIso: String(startIso),
+    endIso: endRaw && endKey >= startKey ? String(endIso) : null,
   };
 }
 

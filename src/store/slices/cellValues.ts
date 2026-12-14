@@ -19,6 +19,8 @@
 import type { Page, DatabaseSchema, SchemaProperty } from '../../types/database';
 import { evalFormula, isWasmReady, validateFormula, FORMULA_ENGINE_UNAVAILABLE } from '../../lib/engine/bridge';
 import { getCachedFormula, setCachedFormula } from '../../lib/formula/formulaCache';
+import { storedDateText } from '../live/storedDateText';
+import { parseCalendarDate } from '../live/calendarDate';
 import { computeRollup } from './storeHelpers';
 
 export interface CellValueSource {
@@ -81,7 +83,10 @@ export function semanticValue(source: CellValueSource, page: Page, prop: SchemaP
       return Array.isArray(raw) ? raw.map(item => optionLabel(prop, item)) : [];
     case 'relation':
       return Array.isArray(raw) ? raw.map(id => pageTitle(source, id)).filter(t => t !== null) : [];
-    case 'date':
+    case 'date': {
+      const text = storedDateText(raw, prop);
+      return text === raw ? toDate(raw) : parseCalendarDate(text);
+    }
     case 'due_date':
       return toDate(raw);
     case 'created_time':
@@ -156,6 +161,7 @@ function toCell(value: unknown): unknown {
  */
 export function cellValue(source: CellValueSource, page: Page, prop: SchemaProperty): unknown {
   switch (prop.type) {
+    case 'date': return storedDateText(page.properties[prop.id], prop);
     case 'formula': return toCell(formulaValue(source, page, prop));
     case 'rollup': return toCell(rollupValue(source, page, prop));
     case 'created_time': return page.createdAt || null;
@@ -190,6 +196,7 @@ export function sortKey(source: CellValueSource, page: Page, prop: SchemaPropert
       const labels = semanticValue(source, page, prop) as unknown[];
       return labels.length ? labels.join(', ') : null;
     }
+    case 'date': return storedDateText(raw, prop, 'sort');
     case 'id': {
       const digits = typeof raw === 'string' ? /(\d+)$/.exec(raw) : null;
       return digits ? Number(digits[1]) : raw;

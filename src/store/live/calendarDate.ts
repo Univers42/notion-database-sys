@@ -101,9 +101,13 @@ export function formatClock(
   return `${hours % 12 || 12}:${pad(date.getMinutes())}${seconds ? ':' + pad(seconds) : ''} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
+export function isAdvisoryDateTool(tool: ColumnTool | null | undefined): tool is ColumnTool {
+  return Boolean(tool?.advisory && !tool.hinted);
+}
+
 /** Return null for free text so the date formatter cannot invent a time for it. */
 export function advisoryDateDisplaySource(value: unknown, tool: ColumnTool | undefined): unknown {
-  if (!tool?.advisory || tool.hinted) return value;
+  if (!isAdvisoryDateTool(tool)) return value;
   const cell = readTemporalCellForTool(value, tool);
   if (!cell) return null;
   if (cell.encoding === 'text' || cell.encoding === 'zoned_text') return value;

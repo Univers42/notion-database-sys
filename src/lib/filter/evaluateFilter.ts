@@ -13,6 +13,7 @@
 // ─── evaluateFilter — test a single filter against a page ───────────────────
 
 import type { Page, Filter, SchemaProperty } from '../../types/database';
+import { storedDateText } from '../../store/live/storedDateText';
 import { containsValue, isEmpty } from './filterHelpers';
 import {
   cellNumberText,
@@ -179,7 +180,8 @@ export function evaluateFilter(
   filter: Filter,
   property: SchemaProperty | undefined,
 ): boolean {
-  return matchesPropertyFilter(page.properties[filter.propertyId], filter, property);
+  const raw = page.properties[filter.propertyId];
+  return matchesPropertyFilter(storedDateText(raw, property), filter, property);
 }
 
 const OPTION_TYPES: ReadonlySet<string> = new Set(['select', 'status', 'multi_select']);

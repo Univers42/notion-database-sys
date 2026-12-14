@@ -87,9 +87,9 @@ export function CalendarView() {
   const events = useMemo<CalEvent[]>(() => {
     if (!startProp) return [];
     return pages
-      .map(page => pageToEvent(page, startProp.id, endProp?.id ?? null))
+      .map(page => pageToEvent(page, startProp.id, endProp?.id ?? null, database?.properties))
       .filter((ev): ev is CalEvent => ev !== null);
-  }, [pages, startProp, endProp]);
+  }, [pages, startProp, endProp, database?.properties]);
 
   const grid = useMemo(() => {
     const opts = { weekStartsOn, showWeekends };

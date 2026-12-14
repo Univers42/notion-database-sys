@@ -10,9 +10,10 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import { storedDateText } from '../../../store/live/storedDateText';
 import { parseCalendarDate } from '../../../store/live/calendarDate';
 import { differenceInDays } from 'date-fns';
-import type { Page } from '../../../types/database';
+import type { Page, SchemaProperty } from '../../../types/database';
 import type { TimelineConfig, BarGeometry } from './timelineHelperTypes';
 
 /**
@@ -31,18 +32,19 @@ export function getBarGeometry(
   timelineStart: Date,
   config: TimelineConfig,
   _zoomLevel: string,
+  properties?: Record<string, SchemaProperty>,
 ): BarGeometry | null {
   const startVal = page.properties[startPropId];
   if (!startVal) return null;
 
-  const pageStart = parseCalendarDate(startVal);
+  const pageStart = parseCalendarDate(storedDateText(startVal, properties?.[startPropId]));
   if (!pageStart) return null;
 
   /* Determine if the page has a real end-date. */
   let pageEnd: Date | null = null;
   let hasEndDate = false;
   if (endPropId && page.properties[endPropId]) {
-    const d = parseCalendarDate(page.properties[endPropId]);
+    const d = parseCalendarDate(storedDateText(page.properties[endPropId], properties?.[endPropId]));
     if (d && d > pageStart) {
       pageEnd = d;
       hasEndDate = true;
