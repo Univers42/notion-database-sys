@@ -141,7 +141,7 @@ export function decodeLiveValue(
     case 'number':
       return decodeNumberValue(raw);
     case 'date':
-      return toDisplayString(raw); // ISO string — the shape used by seed state
+      return toDisplayString(raw);
     case 'select':
       return toDisplayString(raw); // option ids = raw values (liveSchemaMapper)
     case 'multi_select':
@@ -174,9 +174,10 @@ export function encodeDateValue(
   viewerOffset: ViewerOffsetMinutes = systemViewerOffset,
 ): unknown {
   const text = toDisplayString(value);
+  if (column?.contract?.affinity) return text === '' ? null : text;
   if (text.trim() === '') return null;
   const family = column?.contract?.family;
-  if (isTemporalContractFamily(family) && !column?.contract?.affinity) {
+  if (isTemporalContractFamily(family)) {
     return encodeContractDateValue(text, family, viewerOffset);
   }
   if (column && isTimestampColumn(column) && isCalendarTimestamp(text)) return text;

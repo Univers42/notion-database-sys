@@ -55,6 +55,7 @@ export type NumericCell = {
   readonly encoding: NumericEncoding;
   readonly fields: CivilFields;
   readonly source: number;
+  readonly sourceText?: string;
 };
 
 export type TemporalCell = TextCell | ZonedTextCell | NumericCell;
@@ -101,11 +102,16 @@ function readNumericCell(value: number, kind: TemporalKind): NumericCell | null 
 }
 
 /** One cell → fields plus what is needed to write it back; null = not a date the tools may touch. */
-export function readTemporalCell(value: unknown, kind: TemporalKind): TextCell | NumericCell | null {
+export function readTemporalCell(value: unknown, kind: TemporalKind, advisory = false): TextCell | NumericCell | null {
   if (typeof value === 'number') return readNumericCell(value, kind);
   if (typeof value !== 'string') return null;
   const parsed = parseTemporalText(value);
-  if (!parsed) return null;
+  if (!parsed) {
+    // Caveat: compact dates like 20240501 look like Unix seconds in advisory columns.
+    if (!advisory || !/^-?\d+(\.\d+)?$/.test(value)) return null;
+    const numeric = readNumericCell(Number(value), kind);
+    return numeric && { ...numeric, sourceText: value };
+  }
   if (kind === 'time') {
     if (parsed.shape.parts !== 'time' && parsed.shape.parts !== 'date_time') return null;
   } else if (parsed.shape.parts === 'time') {
@@ -162,6 +168,12 @@ export function writeTemporalCell(
     const shape = fractionChanged ? { ...cell.shape, fraction } : cell.shape;
     return formatInstantInShape(viewerFieldsToInstant(fields, cell.viewerOffset), shape);
   }
+  const value = writeNumericCell(cell, fields);
+  if (cell.sourceText === undefined) return value;
+  return value === cell.source ? cell.sourceText : String(value);
+}
+
+function writeNumericCell(cell: NumericCell, fields: CivilFields): number {
   if (cell.encoding === 'year_integer') return cell.source + (fields.year - cell.fields.year);
   const delta = secondsFromCivil(fields) - secondsFromCivil(cell.fields);
   if (delta === 0) return cell.source;

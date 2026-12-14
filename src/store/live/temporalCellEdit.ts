@@ -58,8 +58,12 @@ export function readTemporalCellForTool(
 ): TemporalCell | null {
   const kind = temporalKindOf(tool);
   if (!tool || !kind) return null;
-  if (tool.family === 'datetime_tz') return readZonedTemporalCell(value, viewerOffset);
-  return readTemporalCell(value, kind);
+  const advisory = tool.advisory && !tool.hinted;
+  if (tool.family === 'datetime_tz') {
+    const zoned = readZonedTemporalCell(value, viewerOffset);
+    if (zoned || !advisory) return zoned;
+  }
+  return readTemporalCell(value, kind, advisory);
 }
 
 export const NO_ZONE_ERROR = 'This column has no time zone. Remove the zone or type the local time.';
@@ -80,7 +84,7 @@ export function usesTemporalEditor(
 ): boolean {
   if (!tool || tool.shownAsText) return false;
   if (propertyType === 'date') {
-    if (tool.hinted || tool.advisory) return false;
+    if (tool.hinted) return false;
   } else if (propertyType !== 'text') {
     return false;
   }

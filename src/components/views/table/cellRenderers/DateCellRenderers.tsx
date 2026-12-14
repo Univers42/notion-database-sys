@@ -18,7 +18,7 @@ import {
   formatDateValue, DEFAULT_DATE_FORMAT,
   type DateFormatLabel, type RemindOption,
 } from '../../timeline/timelineDatePickerTypes';
-import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { advisoryDateLabel, parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
 import { formatViewerOffset } from '../../../../store/live/temporalZone';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
@@ -139,8 +139,12 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
   }
   const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h };
-  const label = formatDateValue(value, fmtOpts);
-  const endLabel = prop.endPropertyId ? formatDateValue(page.properties[prop.endPropertyId], fmtOpts) : null;
+  const labelFor = (raw: unknown) => p.tool?.advisory && !p.tool.hinted
+    ? advisoryDateLabel(raw, p.tool, (source, opts) => formatDateValue(source, { ...fmtOpts, ...opts }))
+    : formatDateValue(raw, fmtOpts);
+  const label = labelFor(value);
+  const endRaw = prop.endPropertyId ? page.properties[prop.endPropertyId] : undefined;
+  const endLabel = prop.endPropertyId ? labelFor(endRaw) : null;
   const isInstant = typed24h && prop.typeContract?.family === 'datetime_tz' && prop.dateIncludeTime && label !== null;
   const parsedInstant = isInstant ? parseCalendarDate(value) : null;
   const zoneOffset = parsedInstant ? formatViewerOffset(Math.floor(parsedInstant.getTime() / 1000)) : null;
@@ -156,7 +160,7 @@ export function renderDate(p: CellRendererProps): React.ReactNode {
               {endLabel ? ` → ${endLabel}` : ''}
             </>
           )
-          : <span className={cn("text-ink-muted")}>{value ? safeString(value) : 'Empty'}</span>}
+          : <span className={cn("text-ink-muted")}>{value !== null && value !== undefined && value !== '' ? safeString(value) : 'Empty'}</span>}
     </div>
   );
 }

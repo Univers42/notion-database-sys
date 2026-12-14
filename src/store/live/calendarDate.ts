@@ -10,7 +10,10 @@
 /*                                                                            */
 /* ************************************************************************** */
 
+import type { ColumnTool } from './columnTool';
 import type { LiveColumnSchema } from './liveTypes';
+import { readTemporalCellForTool } from './temporalCellEdit';
+import { canonicalShape, formatTemporalText } from './temporalText';
 
 // A cell shows what it holds: SQLite types are per value, and Oracle's DATE carries a
 // time, so the value decides, never the declared type.
@@ -96,6 +99,27 @@ export function formatClock(
   const hours = date.getHours();
   const seconds = date.getSeconds();
   return `${hours % 12 || 12}:${pad(date.getMinutes())}${seconds ? ':' + pad(seconds) : ''} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Return null for free text so the date formatter cannot invent a time for it. */
+export function advisoryDateDisplaySource(value: unknown, tool: ColumnTool | undefined): unknown {
+  if (!tool?.advisory || tool.hinted) return value;
+  const cell = readTemporalCellForTool(value, tool);
+  if (!cell) return null;
+  if (cell.encoding === 'text' || cell.encoding === 'zoned_text') return value;
+  const { hour, minute, second } = cell.fields;
+  const hasTime = hour !== 0 || minute !== 0 || second !== 0;
+  return formatTemporalText(cell.fields, canonicalShape(hasTime ? 'datetime' : 'date'));
+}
+
+export function advisoryDateLabel(
+  value: unknown,
+  tool: ColumnTool,
+  formatDate: (source: unknown, options: { typed24h: boolean }) => string | null,
+): string | null {
+  const source = advisoryDateDisplaySource(value, tool);
+  const fallback = typeof value === 'string' ? value : null;
+  return source === null ? fallback : formatDate(source, { typed24h: true }) ?? fallback;
 }
 
 export function serializeCalendarEdit(date: Date, original: unknown, includeTime: boolean): string {

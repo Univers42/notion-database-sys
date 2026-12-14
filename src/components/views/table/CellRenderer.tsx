@@ -73,6 +73,9 @@ export function renderCellContent(props: CellRendererProps): React.ReactNode {
   if (props.isEditing && props.editSeed === undefined && usesTemporalEditor(prop.type, props.tool, value)) {
     return <TemporalCellEditor {...props} />;
   }
+  if (props.isEditing && prop.type === 'date' && props.tool?.advisory) {
+    return renderTitleOrText(props);
+  }
   if (props.isEditing && usesNumberEditor(prop.type, props.tool)) {
     return renderNumberTool({ ...props, tool: props.tool });
   }
