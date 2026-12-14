@@ -693,6 +693,8 @@ export interface ViewConfig {
   subGrouping?: SubGrouping;
   visibleProperties: string[];
   settings: ViewSettings;
+  /** The property ids that existed when the view was last saved; absent on views saved before this field existed. */
+  knownProperties?: string[];
 }
 
 /** Serializable application state returned by loadState. */

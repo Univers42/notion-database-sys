@@ -110,6 +110,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
     filterConjunction: 'and',
     sorts: [],
     visibleProperties: tableVisibleProperties,
+    knownProperties: propertyIds,
     settings: { showRowNumbers: true, openPagesIn: 'side_peek', loadLimit: LIVE_TABLE_LOAD_LIMIT },
   }];
   const ref = parseLiveDatabaseId(database.id);
@@ -129,6 +130,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
       sorts: [],
       grouping: { propertyId: groupProperty.id },
       visibleProperties: titleFirstProperties,
+      knownProperties: propertyIds,
       settings: { openPagesIn: 'side_peek' },
     });
   }
@@ -147,6 +149,7 @@ export function buildLiveViews(database: DatabaseSchema): Record<string, ViewCon
       filterConjunction: 'and',
       sorts: [],
       visibleProperties: titleFirstProperties,
+      knownProperties: propertyIds,
       settings: { openPagesIn: 'side_peek', mapBy },
     });
   }

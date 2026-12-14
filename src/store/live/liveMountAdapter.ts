@@ -49,6 +49,7 @@ import { fetchMountDescriptor, fetchMountProbe, type MountDescriptor, type Mount
 import { inferLiveReferences, needsCrossMountCatalog } from './liveReferenceInfer';
 import { pullLiveViews, pushLiveViews } from './liveViewSync';
 import { loadLiveViews, saveLiveViews } from './liveViewStore';
+import { revealNewColumns, stampKnownColumns } from './liveViewColumns';
 import { loadLiveProperties, mergeLiveProperties, saveLiveProperties } from './livePropertyStore';
 import {
   missingReferenceKeys,
@@ -161,6 +162,9 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     const accountViews = await pullLiveViews(this.databaseId);
     if (accountViews) saveLiveViews(this.databaseId, accountViews);
     state.views = { ...state.views, ...(accountViews ?? loadLiveViews(this.databaseId)) };
+    state.views = revealNewColumns(
+      state.views, this.databaseId, Object.keys(state.databases[this.databaseId].properties),
+    );
     this.lastLoadedViews = state.views;
     // Restore the UI-only properties (formula, …) the DDL path refused, so a
     // user-added formula survives a relaunch; engine columns win any collision.
@@ -387,8 +391,9 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
     const mine = Object.fromEntries(
       Object.entries(next.views).filter(([, view]) => view.databaseId === this.databaseId),
     );
-    saveLiveViews(this.databaseId, mine);
-    pushLiveViews(this.databaseId, mine);
+    const stamped = stampKnownColumns(mine, this.databaseId, Object.keys(next.databases[this.databaseId]?.properties ?? {}));
+    saveLiveViews(this.databaseId, stamped);
+    pushLiveViews(this.databaseId, stamped);
   }
 
   /** Rewrite THIS database's saved UI-only properties from the current map so
