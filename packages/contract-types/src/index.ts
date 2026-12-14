@@ -243,6 +243,8 @@ export interface SelectOption {
 export interface ColumnTypeContract {
   family: string;
   modifiers?: string[];
+  /** The router binds a JSON string to this column as the engine's text input form; the engine validates it. */
+  text_input?: boolean;
   affinity?: 'integer' | 'real' | 'text' | 'blob' | 'numeric';
   max_chars?: number;
   precision?: number;

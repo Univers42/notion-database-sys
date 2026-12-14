@@ -77,6 +77,11 @@ export interface LiveColumnSchema {
   contract?: ColumnTypeContract;
 }
 
+/** True when the router binds a JSON string to this column as the engine's text input form. */
+export function acceptsTextInput(contract?: Pick<ColumnTypeContract, 'text_input'>): boolean {
+  return contract?.text_input === true;
+}
+
 /** One table / collection (schema.rs `TableSchema`). */
 export interface LiveTableSchema {
   name: string;

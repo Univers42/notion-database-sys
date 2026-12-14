@@ -33,7 +33,7 @@ import { mysqlSetValues } from './liveTagColumns';
 import type { SchemaProperty } from '../../component/types';
 // Type-only (erased at runtime): node:test never needs to resolve the alias.
 import type { SelectOption } from '@notion-db/contract-types';
-import { formatLiveDatabaseId, type LiveColumnSchema, type LiveTableSchema } from './liveTypes';
+import { acceptsTextInput, formatLiveDatabaseId, type LiveColumnSchema, type LiveTableSchema } from './liveTypes';
 
 export type LiveColumnStyle = 'friendly' | 'exact';
 
@@ -53,7 +53,7 @@ export const HIDDEN_LIVE_COLUMNS = new Set(['owner_id', 'tenant_id']);
 const TITLE_COLUMN_NAMES = new Set(['title', 'name', 'label', 'subject']);
 const NUMERIC_TYPES = new Set(['integer', 'bigint', 'float', 'decimal']);
 const READ_ONLY_RENDERED_TYPES = new Set([
-  'json', 'objectid', 'binary', 'interval', 'geometry', 'vector', 'unknown',
+  'objectid', 'binary', 'interval', 'geometry', 'vector', 'unknown',
 ]);
 
 /** Same tag palette the workspace databases synthesize options with. */
@@ -147,7 +147,10 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
   }
   // Advisory unknown types (e.g. SQLite YEAR or custom declared types with an
   // affinity) can hold any value, so they map to editable text rather than id.
+  // Columns with `text_input: true` are server-parsed text.
   const isAdvisoryUnknown = column.normalized_type === 'unknown' && Boolean(column.contract?.affinity);
+  const isTextInput = !column.inferred && acceptsTextInput(column.contract);
+  if (isTextInput) return base;
   if (column.inferred || (!isAdvisoryUnknown && READ_ONLY_RENDERED_TYPES.has(column.normalized_type))) {
     return { ...base, type: 'id' };
   }

@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 import type { SchemaProperty } from '../../component/types';
+import { acceptsTextInput } from './liveTypes';
 
 export const FAMILIES = [
   'unknown', 'text', 'integer', 'float', 'decimal', 'money', 'boolean', 'date',
@@ -160,15 +161,16 @@ function buildTool(
   view: ToolView,
 ): ColumnTool {
   const id = familyIds.get(contract.family) ?? 0;
+  const textInput = acceptsTextInput(contract);
   // SQLite YEAR carries an affinity and may hold non-year text: raw mode edits
   // it as plain text verbatim, while smart mode engages the year stepper.
   const advisoryYear = contract.family === 'year' && Boolean(contract.affinity);
-  const declaredKind = advisoryYear ? TOOL.text : (kinds[id] ?? TOOL.text);
+  const declaredKind = textInput || advisoryYear ? TOOL.text : (kinds[id] ?? TOOL.text);
   let kind: ToolKind = advisoryYear && view.mode === 'smart' ? TOOL.year : declaredKind;
   let hinted = false;
   // A hint only upgrades text and plain numbers (kinds 0-3): a column the engine
   // already declares as a date, a choice or a blob keeps its declared tool.
-  if (view.mode === 'smart' && view.hint && declaredKind <= TOOL.float) {
+  if (!textInput && view.mode === 'smart' && view.hint && declaredKind <= TOOL.float) {
     kind = kinds[familyIds.get(view.hint) ?? 0] ?? TOOL.text;
     hinted = true;
   }
@@ -205,10 +207,23 @@ export function columnToolBadge(tool: ColumnTool): string {
   return tool.declared ? `${tool.declared} · ${label}` : label;
 }
 
+const JSON_REWRITE_NOTE = 'Saving rewrites this value: key order, spacing and duplicate keys are not kept.';
+const TEXT_SEARCH_NOTE = 'Stored as written lexemes.';
+const MONEY_NOTE = 'The server formats and rounds the amount.';
+
+export function columnToolNote(tool: Pick<ColumnTool, 'family' | 'declared'>): string | undefined {
+  if (tool.family === 'json' && tool.declared === 'json') return JSON_REWRITE_NOTE;
+  if (tool.family === 'text_search') return TEXT_SEARCH_NOTE;
+  if (tool.family === 'money') return MONEY_NOTE;
+  return undefined;
+}
+
 export function describeColumnTool(tool: ColumnTool): string {
+  const note = columnToolNote(tool);
   if (tool.shownAsText) {
     const declaredKind = kinds[familyIds.get(tool.family) ?? 0] ?? TOOL.text;
-    return `${labels[declaredKind]}, shown as text`;
+    const base = `${labels[declaredKind]}, shown as text`;
+    return note ? `${base}. ${note}` : base;
   }
   const parts: string[] = [labels[tool.kind]];
   if (tool.hinted) parts.push('guessed from the values');
@@ -221,5 +236,6 @@ export function describeColumnTool(tool: ColumnTool): string {
     parts.push(tool.engineOnly ? 'filled in by the database, cannot be changed' : 'filled in by the database');
   }
   if (tool.coerced) parts.push('stored as a number when it looks like one');
+  if (note) parts.push(note);
   return parts.join(', ');
 }

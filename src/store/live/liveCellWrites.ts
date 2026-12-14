@@ -26,13 +26,14 @@
  */
 
 import { mapLiveTable } from './liveSchemaMapper';
+import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
 import { encodeLiveValue } from './liveValueCodec';
 import { resolveLiveConflict } from './liveConflict';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
 import { checkLiveRowCount, liveWriteFilter, writeLiveTableOp } from './liveWriteClient';
 import type { ChangeEvent } from '../../component/types';
 import { LIVE_MAX_ATTEMPTS, type LiveWriteEntry, type LiveWriteQueue } from './liveWriteQueue';
-import type { LiveTableSchema } from './liveTypes';
+import { acceptsTextInput, formatLiveDatabaseId, type LiveRowsResponse, type LiveTableSchema } from './liveTypes';
 
 export type LiveCellEntry = Extract<LiveWriteEntry, { kind: 'cell' }>;
 
@@ -104,6 +105,73 @@ export function serverRejectionReason(status: number, body: unknown): string {
   return status === 409 ? 'server constraint' : `rejected (HTTP ${status})`;
 }
 
+function textInputTypedDetail(table: LiveTableSchema, data: Record<string, unknown>): string | null {
+  for (const [columnName, value] of Object.entries(data)) {
+    if (typeof value !== 'string') continue;
+    const column = table.columns.find((candidate) => candidate.name === columnName);
+    if (!column || column.inferred || !acceptsTextInput(column.contract)) continue;
+    const oneLine = value.replace(/[\r\n\t]+/g, ' ');
+    const clipped = oneLine.length > MAX_REASON_LENGTH
+      ? `${oneLine.slice(0, MAX_REASON_LENGTH - 1)}…`
+      : oneLine;
+    return `You typed: ${clipped}`;
+  }
+  return null;
+}
+
+/** Columns from the returned row that this write edited and no newer queued
+ *  cell edit for the same table+pk has superseded (prevents an in-flight
+ *  response from flipping a newer local edit back to an older server value). */
+export function selectReturnedColumnsToApply(
+  row: Record<string, unknown>,
+  editedColumns: Iterable<string>,
+  pending: readonly LiveWriteEntry[],
+  table: string,
+  pk: string,
+): string[] {
+  const pendingColumns = new Set<string>();
+  for (const entry of pending) {
+    if (entry.kind !== 'cell' || entry.table !== table || entry.pk !== pk) continue;
+    for (const column of Object.keys(entry.data)) pendingColumns.add(column);
+  }
+  const columns: string[] = [];
+  for (const column of editedColumns) {
+    if (!Object.prototype.hasOwnProperty.call(row, column)) continue;
+    if (!pendingColumns.has(column)) columns.push(column);
+  }
+  return columns;
+}
+
+function emitConfirmedCellChanges(
+  context: LiveCellWriteContext,
+  item: ReadyCell,
+  row: Record<string, unknown>,
+): void {
+  const columns = selectReturnedColumnsToApply(
+    row,
+    Object.keys(item.entry.data),
+    context.queue.pending(),
+    item.entry.table,
+    item.entry.pk,
+  );
+  if (columns.length === 0) return;
+  const mount = { dbId: context.dbId, table: item.entry.table };
+  const page = buildLivePage(row, item.table, buildLiveDatabase(item.table, mount), mount, item.entry.pk);
+  const changes: Record<string, unknown> = {};
+  for (const column of columns) {
+    if (Object.prototype.hasOwnProperty.call(page.properties, column)) {
+      changes[column] = page.properties[column];
+    }
+  }
+  if (Object.keys(changes).length === 0) return;
+  context.emit({
+    type: 'page-changed',
+    pageId: page.id,
+    changes,
+    databaseId: formatLiveDatabaseId(mount),
+  });
+}
+
 async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): Promise<boolean> {
   // `resource` is a /txn-only field (the table rides in the URL here) and the
   // single-op DTO is forbidNonWhitelisted: sending it is a guaranteed 400.
@@ -113,10 +181,17 @@ async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): P
   context.queue.remove([item.entry.id]);
   if (result.status >= 200 && result.status < 300) {
     const affected = checkLiveRowCount(item.entry.table, result.body);
-    if (affected === 0) await reconcileLiveCell(context, item.entry, item.table, 'row vanished or not owned');
+    if (affected === 0) {
+      await reconcileLiveCell(context, item.entry, item.table, 'row vanished or not owned');
+      return false;
+    }
+    const row = (result.body as LiveRowsResponse | null)?.rows?.[0];
+    if (row) emitConfirmedCellChanges(context, item, row);
     return false;
   }
-  const reason = serverRejectionReason(result.status, result.body);
+  const baseReason = serverRejectionReason(result.status, result.body);
+  const typedDetail = textInputTypedDetail(item.table, item.entry.data);
+  const reason = typedDetail ? `${baseReason}; ${typedDetail}` : baseReason;
   await reconcileLiveCell(context, item.entry, item.table, reason);
   return false;
 }

@@ -95,10 +95,10 @@ function withCounter(editor: React.ReactElement, text: string, cap: TextCap, id:
 /** Inline input that buffers locally while the user types; commits on blur or
  *  Enter. `multiline` (title and text properties) renders a textarea instead: Shift+Enter
  *  inserts a newline and typing continues in the cell; plain Enter commits. */
-export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false, cap, validate }: Readonly<{
+export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, className = '', placeholder = 'Empty', step, multiline = false, cap, validate, title }: Readonly<{
   type?: string; value: PropertyValue; onChange: (v: PropertyValue) => void; onStop: () => void;
   tableRef: React.RefObject<HTMLDivElement | null>; className?: string; placeholder?: string; step?: string; multiline?: boolean; cap?: TextCap | null;
-  validate?: (text: string) => string | null;
+  validate?: (text: string) => string | null; title?: string;
 }>) {
   const { local, text, change, end } = useTextDraft(value, cap);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +132,7 @@ export function InlineInput({ type = 'text', value, onChange, onStop, tableRef, 
   }
 
   const shared = {
-    name: 'cell-value', ref: focusAtEnd, value: text, placeholder,
+    name: 'cell-value', ref: focusAtEnd, value: text, placeholder, title,
     onChange: (e: React.ChangeEvent<Editor>) => { committed.current = false; setError(null); change(e); },
     onCompositionEnd: cap?.hard ? end : undefined, onBlur: commit, onKeyDown: keyDown,
     'aria-describedby': cap ? counterId : undefined,

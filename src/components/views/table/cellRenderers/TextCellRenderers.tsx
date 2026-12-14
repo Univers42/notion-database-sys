@@ -29,6 +29,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
 import { formatLiveNumber, formatYearValue } from '../../../../utils/format';
 import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
+import { columnToolNote } from '../../../../store/live/columnTool';
+import { isJsonCellReadOnly, JSON_UNSAFE_INTEGER_REASON, validateJsonCellText } from '../../../../store/live/jsonCellEdit';
 import { validateTemporalTextInput } from '../../../../store/live/temporalCellEdit';
 import { textCapOf } from '../../../../store/live/textCap';
 import { InlineInput } from './InlineInput';
@@ -56,14 +58,19 @@ const TITLE_CELL_WRAP = 'text-sm text-ink min-h-[20px] flex-1 min-w-0 font-mediu
 /** Renders a title or text cell with inline editing and an "Open" button for title type. */
 export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
   const { prop, page, value, isEditing, wrapContent, onUpdate, onStopEditing, onOpenPage, tableRef, databaseId } = p;
+  const jsonCell = p.tool?.family === 'json' && !p.tool.readOnly;
+  const jsonLocked = jsonCell && isJsonCellReadOnly(value);
   // The grid activates cells by property type alone, so a locked tool (opaque
-  // value, engine-generated identity) must refuse the editor here instead.
-  if (isEditing && !p.tool?.readOnly) {
-    const validate = p.tool && !p.tool.advisory && !p.tool.hinted
-      ? (text: string) => validateTemporalTextInput(text, p.tool)
-      : undefined;
+  // value, engine-generated identity, unsafe JSON integer) must refuse the editor here instead.
+  if (isEditing && !p.tool?.readOnly && !jsonLocked) {
+    const validate = jsonCell
+      ? validateJsonCellText
+      : p.tool && !p.tool.advisory && !p.tool.hinted
+        ? (text: string) => validateTemporalTextInput(text, p.tool)
+        : undefined;
+    const note = p.tool ? columnToolNote(p.tool) : undefined;
     return (
-      <InlineInput cap={textCapOf(p.tool)} validate={validate} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
+      <InlineInput cap={textCapOf(p.tool)} validate={validate} title={note} value={p.editSeed ?? (value || '')} onChange={v => onUpdate(page.id, prop.id, v)} onStop={onStopEditing}
         tableRef={tableRef} multiline={prop.type === 'text' || prop.type === 'title'} />
     );
   }
@@ -71,7 +78,7 @@ export function renderTitleOrText(p: CellRendererProps): React.ReactNode {
   const content = liveCell !== undefined ? liveCell : (value || EMPTY_CELL);
   if (prop.type !== 'title') {
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1" title={jsonLocked ? JSON_UNSAFE_INTEGER_REASON : undefined}>
         <div className={wrapContent ? TEXT_CELL_WRAP : TEXT_CELL_TRUNCATE}>{content}</div>
       </div>
     );

@@ -45,6 +45,7 @@ import {
   type LiveMountRef,
 } from './liveTypes';
 import { coerceNumberTextToDouble } from './numberText';
+import { parseJsonCellInput } from './jsonCellEdit';
 
 /** Property types the write path encodes; everything else is skipped. A `place`
  *  column is text-backed (its value is a place NAME) so it round-trips to the
@@ -162,6 +163,13 @@ export function decodeLiveValue(
       return coords ? { address, lat: coords[0], lng: coords[1] } : { address };
     }
     default:
+      if (property.type === 'text' && column?.normalized_type === 'json') {
+        try {
+          return JSON.stringify(raw) ?? '';
+        } catch {
+          return toDisplayString(raw);
+        }
+      }
       return toDisplayString(raw); // text + read-only `id` presentation
   }
 }
@@ -253,11 +261,8 @@ export function encodeLiveValue(
         return addr === '' ? null : addr;
       }
       if (column?.normalized_type === 'json' && typeof value === 'string') {
-        try {
-          return JSON.parse(value);
-        } catch {
-          return value; // not valid JSON — pass the string through
-        }
+        const parsed = parseJsonCellInput(value);
+        return parsed.ok ? parsed.value : undefined;
       }
       return toDisplayString(value);
     }
