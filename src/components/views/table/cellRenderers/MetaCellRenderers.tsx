@@ -28,7 +28,6 @@ import type { SchemaProperty, Page, PropertyValue } from '../../../../types/data
 import { CheckCircle2, MapPin } from 'lucide-react';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
-import { isLiveDatabaseId } from '../../../../store/live/liveTypes';
 import { PersonCellEditor } from '../../../cellEditors/PersonCellEditor';
 import { PlaceCellEditor } from '../../../cellEditors/PlaceCellEditor';
 

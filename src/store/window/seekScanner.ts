@@ -10,8 +10,8 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { orderIndex, type WindowRequest, type WindowResponse } from './windowQuery.ts';
-import { SeekIndex } from './seekIndex.ts';
+import { orderIndex, type WindowRequest, type WindowResponse } from './windowQuery';
+import { SeekIndex } from './seekIndex';
 import type {
   OpaqueCursor,
   SeekIndexRequest,

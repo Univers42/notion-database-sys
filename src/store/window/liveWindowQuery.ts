@@ -10,9 +10,9 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { isIncompleteFilter } from '../../lib/filter/filterHelpers.ts';
+import { isIncompleteFilter } from '../../lib/filter/filterHelpers';
 import type { Filter, SchemaProperty, Sort } from '../../types/database';
-import { escapeLikePattern } from '../live/liveQueryTranslator.ts';
+import { escapeLikePattern } from '../live/liveQueryTranslator';
 import type { WindowOrderKey } from './windowQuery';
 
 type Column = Pick<SchemaProperty, 'id' | 'type' | 'options'>;

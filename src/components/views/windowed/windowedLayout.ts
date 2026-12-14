@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { createScrollMap } from '../../../store/window/scrollMap.ts';
+import { createScrollMap } from '../../../store/window/scrollMap';
 import type { WindowCount } from '../../../store/window/windowQuery';
 
 export const ROW = 34;

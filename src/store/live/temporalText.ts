@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { isValidCivil, type CivilFields } from './civilCalendar.ts';
+import { isValidCivil, type CivilFields } from './civilCalendar';
 
 export type TextParts = 'year' | 'year_month' | 'date' | 'date_time' | 'time';
 

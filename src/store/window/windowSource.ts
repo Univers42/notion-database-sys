@@ -10,9 +10,9 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { WindowRange, type WindowSourceOptions } from './windowRange.ts';
-import { WindowBlockCache } from './blockCache.ts';
-import { SeekProgress, SeekScanner, SEEK_STRIDE } from './seekScanner.ts';
+import { WindowRange, type WindowSourceOptions } from './windowRange';
+import { WindowBlockCache } from './blockCache';
+import { SeekProgress, SeekScanner, SEEK_STRIDE } from './seekScanner';
 import {
   decodeWindowResponse,
   orderIndex,
@@ -25,7 +25,7 @@ import {
   type WindowCount,
   type WindowRequest,
   type WindowResponse,
-} from './windowQuery.ts';
+} from './windowQuery';
 
 export class WindowSource {
   private readonly options: WindowSourceOptions;

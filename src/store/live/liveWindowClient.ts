@@ -10,7 +10,7 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-import { isOrderPoll, orderIndex } from '../window/windowQuery.ts';
+import { isOrderPoll, orderIndex } from '../window/windowQuery';
 import type {
   SeekIndexRequest,
   SeekIndexResponse,

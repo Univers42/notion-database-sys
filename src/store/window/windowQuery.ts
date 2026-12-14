@@ -19,7 +19,7 @@ export type WindowOrderKey = readonly [column: string, direction: WindowOrderDir
 
 export type WindowCountMode = 'none' | 'estimate' | 'exact';
 
-export { WindowRange } from './windowRange.ts';
+export { WindowRange } from './windowRange';
 
 export interface WindowRequest {
   op: 'window';

@@ -87,15 +87,37 @@ export function TemporalPanel({
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  const focusStateRef = useRef({
+    parts,
+    hasSelection,
+    fields,
+    todayMonth: today.month,
+    viewYear,
+    viewMonth,
+    focusedDay,
+  });
+  focusStateRef.current = {
+    parts,
+    hasSelection,
+    fields,
+    todayMonth: today.month,
+    viewYear,
+    viewMonth,
+    focusedDay,
+  };
+
+  // Focus only on mount and when switching between the day and month grids;
+  // reading the rest from a ref avoids stealing focus on every keystroke.
   useEffect(() => {
-    const targetMonth = pickingMonth ? viewMonth : (hasSelection ? fields.month : today.month);
-    const targetDay = hasSelection && fields.year === viewYear && fields.month === viewMonth
-      ? fields.day
-      : focusedDay;
+    const s = focusStateRef.current;
+    const targetMonth = pickingMonth ? s.viewMonth : (s.hasSelection ? s.fields.month : s.todayMonth);
+    const targetDay = s.hasSelection && s.fields.year === s.viewYear && s.fields.month === s.viewMonth
+      ? s.fields.day
+      : s.focusedDay;
     let target: HTMLElement | null = null;
-    if (parts === 'time') target = hourRef.current;
-    else if (parts === 'year') target = yearRef.current;
-    else if (parts === 'year_month' || pickingMonth) {
+    if (s.parts === 'time') target = hourRef.current;
+    else if (s.parts === 'year') target = yearRef.current;
+    else if (s.parts === 'year_month' || pickingMonth) {
       target = monthGridRef.current?.querySelector<HTMLButtonElement>(`[data-month="${targetMonth}"]`) ?? null;
     } else {
       target = gridRef.current?.querySelector<HTMLButtonElement>(`[data-day="${targetDay}"]`) ?? null;

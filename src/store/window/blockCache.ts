@@ -15,7 +15,7 @@ import type {
   WindowCellTagKind,
   WindowCellValue,
 } from './windowQuery.ts';
-import { getCellTag } from './windowQuery.ts';
+import { getCellTag } from './windowQuery';
 
 /** Maximum number of blocks retained in memory (HT18). */
 export const DEFAULT_MAX_BLOCKS = 64;

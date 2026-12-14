@@ -16,7 +16,7 @@ import {
   civilFromSeconds,
   secondsFromCivil,
   type CivilFields,
-} from './civilCalendar.ts';
+} from './civilCalendar';
 import {
   blankShape,
   canonicalShape,
@@ -24,7 +24,7 @@ import {
   parseTemporalText,
   shapeKey,
   type TextShape,
-} from './temporalText.ts';
+} from './temporalText';
 import {
   formatInstantInShape,
   instantFromZonedFields,
@@ -32,7 +32,7 @@ import {
   systemViewerOffset,
   viewerFieldsToInstant,
   type ViewerOffsetMinutes,
-} from './temporalZone.ts';
+} from './temporalZone';
 
 export type NumericEncoding = 'unix_seconds' | 'unix_millis' | 'julian_day' | 'year_integer';
 export type TemporalKind = 'date' | 'datetime' | 'time' | 'year';
