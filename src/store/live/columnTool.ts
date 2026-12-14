@@ -160,8 +160,11 @@ function buildTool(
   view: ToolView,
 ): ColumnTool {
   const id = familyIds.get(contract.family) ?? 0;
-  const declaredKind = kinds[id] ?? TOOL.text;
-  let kind: ToolKind = declaredKind;
+  // SQLite YEAR carries an affinity and may hold non-year text: raw mode edits
+  // it as plain text verbatim, while smart mode engages the year stepper.
+  const advisoryYear = contract.family === 'year' && Boolean(contract.affinity);
+  const declaredKind = advisoryYear ? TOOL.text : (kinds[id] ?? TOOL.text);
+  let kind: ToolKind = advisoryYear && view.mode === 'smart' ? TOOL.year : declaredKind;
   let hinted = false;
   // A hint only upgrades text and plain numbers (kinds 0-3): a column the engine
   // already declares as a date, a choice or a blob keeps its declared tool.

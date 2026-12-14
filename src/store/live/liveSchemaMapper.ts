@@ -145,7 +145,10 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
   if (!column.inferred && column.contract?.family === 'year' && !column.contract.affinity) {
     return { ...base, type: 'number' };
   }
-  if (column.inferred || READ_ONLY_RENDERED_TYPES.has(column.normalized_type)) {
+  // Advisory unknown types (e.g. SQLite YEAR or custom declared types with an
+  // affinity) can hold any value, so they map to editable text rather than id.
+  const isAdvisoryUnknown = column.normalized_type === 'unknown' && Boolean(column.contract?.affinity);
+  if (column.inferred || (!isAdvisoryUnknown && READ_ONLY_RENDERED_TYPES.has(column.normalized_type))) {
     return { ...base, type: 'id' };
   }
   if (column.normalized_type === 'boolean') return { ...base, type: 'checkbox' };

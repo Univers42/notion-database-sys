@@ -76,7 +76,7 @@ export function renderCellContent(props: CellRendererProps): React.ReactNode {
   if (props.isEditing && prop.type === 'date' && props.tool?.advisory) {
     return renderTitleOrText(props);
   }
-  if (props.isEditing && usesNumberEditor(prop.type, props.tool)) {
+  if (props.isEditing && usesNumberEditor(prop.type, props.tool, value)) {
     return renderNumberTool({ ...props, tool: props.tool });
   }
   switch (prop.type) {

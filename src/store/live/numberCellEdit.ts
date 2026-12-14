@@ -26,9 +26,31 @@ export function isNumberTool(tool: ColumnTool | undefined): tool is ColumnTool {
     || tool?.kind === TOOL.decimal || tool?.kind === TOOL.float;
 }
 
-export function usesNumberEditor(propertyType: string, tool: ColumnTool | undefined): tool is ColumnTool {
+// Caveat: a year before 1000 or after 2999 held in an advisory YEAR column gets the
+// text editor, not the stepper; it still saves as typed.
+const FOUR_DIGIT_YEAR = /^[12]\d{3}$/;
+
+function isFourDigitYearCell(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 1000 && value <= 2999;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return trimmed === '' || FOUR_DIGIT_YEAR.test(trimmed);
+}
+
+export function usesNumberEditor(
+  propertyType: string,
+  tool: ColumnTool | undefined,
+  value?: unknown,
+): tool is ColumnTool {
   if (propertyType === 'number') return tool?.shownAsText === true || isNumberTool(tool);
-  return propertyType === 'text' && isNumberTool(tool);
+  if (propertyType !== 'text' || !isNumberTool(tool)) return false;
+  // Advisory year columns can hold arbitrary text alongside 4-digit years, so
+  // non-year text keeps the plain text editor in smart mode.
+  if (tool.advisory && tool.kind === TOOL.year && value !== undefined) {
+    return isFourDigitYearCell(value);
+  }
+  return true;
 }
 
 export function isDeclaredYear(tool: ColumnTool): boolean {
@@ -106,7 +128,9 @@ export function commitNumberText(
   if (tool.shownAsText && tool.loose) {
     return input === String(previous ?? '') ? { kind: 'unchanged' } : { kind: 'write', value: input };
   }
-  if (tool.hinted) return commitHintedText(input, previous, tool);
+  if (tool.hinted || (tool.advisory && tool.kind === TOOL.year)) {
+    return commitHintedText(input, previous, tool);
+  }
   // Existing data is never rewritten by reopening it: SQLite can already hold more
   // decimals than the column declares, or text that is not a number at all.
   const before = editableNumberText(previous, tool);
