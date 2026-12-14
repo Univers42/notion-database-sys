@@ -65,6 +65,7 @@ function bindInputs(node: HTMLDivElement, state: { position: number }, height: (
     move(state.position + wheelRows(event.deltaY, event.deltaMode, height()));
   }
   function key(event: KeyboardEvent) {
+    if (event.target !== node) return;
     const row = keyPosition(event.key, state.position, height());
     if (row === undefined) return;
     event.preventDefault();

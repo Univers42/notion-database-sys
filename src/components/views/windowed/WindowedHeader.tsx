@@ -11,27 +11,28 @@
 /* ************************************************************************** */
 
 import React from 'react';
+import { PropIcon } from '../../../constants/propertyIcons';
+import type { SchemaProperty } from '../../../types/database';
 import type { WindowColumn } from '../../../store/window/windowQuery';
-import { columnWindow } from './windowedLayout';
 
-export function visibleColumns(columns: readonly WindowColumn[], left: number, width: number) {
-  const { first, end, offset } = columnWindow(left, width, columns.length);
-  return { first, offset, columns: columns.slice(first, end) };
+interface HeaderProps {
+  first: number;
+  offset: number;
+  columns: readonly (WindowColumn & { prop?: SchemaProperty })[];
 }
 
-export type VisibleColumns = ReturnType<typeof visibleColumns>;
-
-export function WindowedHeader({ first, offset, columns }: VisibleColumns) {
+export function WindowedHeader({ first, offset, columns }: HeaderProps) {
   return (
     <div role="row"
       className="flex h-[34px] border-b border-line bg-surface-secondary text-xs font-medium text-ink-muted">
       <div role="columnheader" className="w-[72px] shrink-0 border-r border-line px-2 leading-[34px]">#</div>
       <div className="flex" style={{ marginLeft: offset }}>
-        {columns.map(({ name, type }, index) => (
+        {columns.map(({ name, type, prop }, index) => (
           <div role="columnheader" aria-colindex={first + index + 2} key={first + index}
             className="flex w-[180px] items-center gap-2 border-r border-line px-2">
-            <span className="truncate text-ink-secondary">{name}</span>
-            <span className="truncate text-xs">{type}</span>
+            {prop && <PropIcon type={prop.type} className="w-3.5 h-3.5 shrink-0 text-ink-muted" />}
+            <span className="truncate text-ink-secondary">{prop?.name ?? name}</span>
+            <span className="max-w-[40%] truncate font-mono text-[10px]">{prop?.nativeType || type}</span>
           </div>
         ))}
       </div>

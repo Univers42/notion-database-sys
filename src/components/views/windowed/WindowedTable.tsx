@@ -11,13 +11,22 @@
 /* ************************************************************************** */
 
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { LiveMountRef } from '../../../store/live/liveTypes';
 import type { WindowPlan } from '../../../store/window/liveWindowQuery';
 import type { WindowColumn } from '../../../store/window/windowQuery';
 import { useWindowSource, type GridData } from './useWindowSource';
 import { useWindowedScroll } from './useWindowedScroll';
-import { COLUMN, NUMBER_WIDTH, ROW } from './windowedLayout';
-import { visibleColumns, WindowedHeader } from './WindowedHeader';
+import { columnWindow, COLUMN, NUMBER_WIDTH, ROW } from './windowedLayout';
+import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { columnToolFor } from '../../../store/live/columnTool';
+import { useColumnView } from '../../../store/live/useColumnView';
+import { getLiveSchema, listLiveRows } from '../../../store/live/liveMountClient';
+import { livePkFilter } from '../../../store/live/liveWriteClient';
+import { LIVE_MAX_LIMIT } from '../../../store/live/liveQueryTranslator';
+import { pickTitleColumn } from '../../../store/live/liveSchemaMapper';
+import { parseLiveDatabaseId, type LiveMountRef } from '../../../store/live/liveTypes';
+import { createRelationTitles } from '../../../store/window/relationTitles';
+import { prepareCell } from './WindowedCellEditor';
+import { WindowedHeader } from './WindowedHeader';
 import { WindowedRows } from './WindowedRows';
 import { useOutsideChanges } from './useOutsideChanges';
 import { WindowedStatusBar } from './WindowedStatusBar';
@@ -81,6 +90,51 @@ function RowActions({ data, actions }: { data: GridData; actions: ReturnType<typ
   return <NewRow edits={edits} insert={insert} />;
 }
 
+async function lookup({ dbId, table }: LiveMountRef, keys: string[]) {
+  const schema = await getLiveSchema(dbId);
+  const target = schema.tables.find(candidate => candidate.name === table);
+  const pk = target?.primary_key[0];
+  if (!target || !pk || target.primary_key.length !== 1) throw new Error('Expected a single key');
+  const title = pickTitleColumn(target);
+  const params = {
+    fields: title === pk ? [pk] : [pk, title],
+    filter: { [pk]: { $in: keys.map(key => livePkFilter(target, [key])[pk]) } },
+    limit: Math.min(keys.length, LIVE_MAX_LIMIT),
+  };
+  const { rows } = await listLiveRows(dbId, table, params);
+  // The list page limit is smaller than the filter's IN limit.
+  const more = rows.length === LIVE_MAX_LIMIT && rows.length < keys.length
+    ? await listLiveRows(dbId, table, { ...params, offset: rows.length }) : undefined;
+  const result = new Map<string, string>();
+  for (const row of more ? rows.concat(more.rows) : rows) {
+    result.set(String(row[pk]), String(row[title] ?? '') || 'Untitled');
+  }
+  return result;
+}
+
+function useVisibleColumns(id: string, columns: readonly WindowColumn[], left: number, width: number,
+  tableRef: React.RefObject<HTMLDivElement | null>) {
+  const properties = useDatabaseStore(state => state.databases[id]?.properties);
+  const storeApi = useStoreApi();
+  const view = useColumnView(id);
+  const [titles] = useState(() => createRelationTitles(lookup));
+  const { first, end, offset } = columnWindow(left, width, columns.length);
+  return useMemo(() => {
+    const visible = columns.slice(first, end).map((column, index) => {
+      const prop = properties?.[column.name];
+      const smart = prop && view.mode === 'smart' && !view.asText.has(prop.id);
+      const targetId = smart && prop.type === 'relation' && prop.relationConfig?.databaseId;
+      const mount = targetId && parseLiveDatabaseId(targetId);
+      const target = mount && targetId ? titles.target(targetId, mount) : undefined;
+      const display = smart ? prepareCell(id, storeApi, prop, columnToolFor(prop, view) ?? undefined, target, tableRef) : undefined;
+      return { ...column, prop, display, target, col: first + index };
+    });
+    return { first, offset, columns: visible, titles, relations: visible.filter(column => column.target) };
+  }, [columns, first, end, offset, properties, view, titles, id, storeApi, tableRef]);
+}
+
+export type VisibleColumns = ReturnType<typeof useVisibleColumns>;
+
 function Grid({ id, data }: { id: string; data: GridData }) {
   const scroll = useWindowedScroll(data.scrollBoundsSource ? { ...data, ...data.scrollBoundsSource } : data);
   const { ref, view, layout, spacer, retry } = scroll;
@@ -89,7 +143,7 @@ function Grid({ id, data }: { id: string; data: GridData }) {
   useOutsideChanges(data, Math.ceil(scroll.view.position) + scroll.layout.visible);
   const { count, columns = pending } = data;
   const { left, width, height } = view;
-  const visible = useMemo(() => visibleColumns(columns, left, width), [columns, left, width]);
+  const visible = useVisibleColumns(id, columns, left, width, ref);
   return (
     <div className="flex min-h-0 min-w-0 h-full flex-1 [.database-view-compact_&]:h-[60vh] flex-col bg-surface-primary text-ink-body">
       <WindowedStatusBar orderState={data.source.orderState} reason={data.readOnlyReason} error={data.edits?.error()}
