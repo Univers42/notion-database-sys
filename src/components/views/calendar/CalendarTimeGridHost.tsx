@@ -35,8 +35,8 @@ export function CalendarTimeGridHost({
   includeTime: boolean;
   startPropId: string | undefined;
   databaseId: string | undefined;
-  updatePageProperty: (pageId: string, propId: string, value: string) => void;
-  addPage: (databaseId: string, properties: Record<string, string>) => void;
+  updatePageProperty: (pageId: string, propId: string, value: string | number) => void;
+  addPage: (databaseId: string, properties: Record<string, string | number>) => void;
   ensureEndProp: () => { id: string } | null;
   monthGhosts?: GhostSegment[];
   monthDragPageId?: string | null;

@@ -16,6 +16,7 @@
 // always render one interval.
 
 import { parseCalendarDate, serializeCalendarEdit } from '../../../store/live/calendarDate';
+import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
 import React from 'react';
 import { addDays } from 'date-fns';
 import { TimelineDatePicker } from '../timeline/TimelineDatePicker';
@@ -37,7 +38,7 @@ export function CalendarEventPopover({
   anchorRect: DOMRect;
   startProp: SchemaProperty;
   databaseId: string;
-  updatePageProperty: (pageId: string, propId: string, value: string | null) => void;
+  updatePageProperty: (pageId: string, propId: string, value: string | number | null) => void;
   ensureEndProp: () => SchemaProperty | null;
   onClose: () => void;
 }>) {
@@ -46,6 +47,10 @@ export function CalendarEventPopover({
   const endDate = parseDate(startProp.endPropertyId ? page.properties[startProp.endPropertyId] : null);
   const persist = (updates: Record<string, unknown>): void => {
     storeApi.getState().updateProperty(databaseId, startProp.id, updates);
+  };
+  const writeCtx = (): DateWriteContext => {
+    const state = storeApi.getState();
+    return { pages: state.pages, properties: state.databases[databaseId]?.properties ?? {}, databaseId };
   };
 
   return (
@@ -60,14 +65,14 @@ export function CalendarEventPopover({
       onChangeDateFormat={v => persist({ dateFormat: v })}
       onToggleIncludeTime={v => persist({ dateIncludeTime: v })}
       onChangeRemind={v => persist({ dateRemind: v })}
-      onChangeStart={d => updatePageProperty(page.id, startProp.id, serializeCalendarEdit(d, page.properties[startProp.id], !!startProp.dateIncludeTime))}
+      onChangeStart={d => updatePageProperty(page.id, startProp.id, storedNumericDateFor(d, startProp.id, writeCtx(), page.id, startProp) ?? serializeCalendarEdit(d, page.properties[startProp.id], !!startProp.dateIncludeTime))}
       onChangeEnd={d => {
         const endId = startProp.endPropertyId;
         if (!endId) return;
         if (!d) { updatePageProperty(page.id, endId, null); return; }
         // The interval stays valid: an end before the start clamps to it.
         const safe = startDate && d < startDate ? startDate : d;
-        updatePageProperty(page.id, endId, serializeCalendarEdit(safe, page.properties[endId], !!startProp.dateIncludeTime));
+        updatePageProperty(page.id, endId, storedNumericDateFor(safe, endId, writeCtx(), page.id) ?? serializeCalendarEdit(safe, page.properties[endId], !!startProp.dateIncludeTime));
       }}
       onToggleEndDate={enabled => {
         if (!enabled) {
@@ -77,8 +82,8 @@ export function CalendarEventPopover({
         const endProp = ensureEndProp();
         if (!endProp) return;
         const base = startDate ?? new Date();
-        if (!startDate) updatePageProperty(page.id, startProp.id, base.toISOString());
-        updatePageProperty(page.id, endProp.id, addDays(base, 3).toISOString());
+        if (!startDate) updatePageProperty(page.id, startProp.id, storedNumericDateFor(base, startProp.id, writeCtx(), page.id, startProp) ?? base.toISOString());
+        updatePageProperty(page.id, endProp.id, storedNumericDateFor(addDays(base, 3), endProp.id, writeCtx(), page.id, endProp) ?? addDays(base, 3).toISOString());
       }}
       onClear={() => {
         updatePageProperty(page.id, startProp.id, null);

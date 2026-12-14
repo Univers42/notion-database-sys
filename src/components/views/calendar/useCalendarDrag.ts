@@ -18,10 +18,12 @@
 // re-snapshots after the new grid paints.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import {
   hitTestDay, previewDrag,
   applyMoveDrag, applyResizeStartDrag, applyResizeEndDrag, buildCreateProperties,
 } from './model/calendarDragMath';
+import type { DateWriteContext } from '../../../store/live/storedDateWrite';
 import type { DragOrigin, DragPreview } from './model/calendarDragMath';
 import { diffDayKeys } from './model/calendarGrid';
 import { CAL_ROLLOVER_DELAY_MS, CAL_ROLLOVER_ZONE } from './model/calendarTypes';
@@ -41,8 +43,8 @@ interface Options {
   startPropId: string | undefined;
   endPropId: string | null;
   databaseId: string | undefined;
-  updatePageProperty: (pageId: string, propId: string, value: string) => void;
-  addPage: (databaseId: string, properties: Record<string, string>) => void;
+  updatePageProperty: (pageId: string, propId: string, value: string | number) => void;
+  addPage: (databaseId: string, properties: Record<string, string | number>) => void;
   ensureEndProp: () => { id: string } | null;
   onNavigate: (direction: -1 | 1) => void;
 }
@@ -57,6 +59,7 @@ export function useCalendarDrag({
   rootRef, startPropId, endPropId, databaseId,
   updatePageProperty, addPage, ensureEndProp, onNavigate,
 }: Options) {
+  const storeApi = useStoreApi();
   const [drag, setDrag] = useState<CalendarDragState | null>(null);
   const cellsRef = useRef<CellRect[]>([]);
   const rolloverRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -143,23 +146,33 @@ export function useCalendarDrag({
     setDrag(null);
     if (hasMoved) suppressClickRef.current = true;
 
+    const writeCtx = (): DateWriteContext | undefined => {
+      if (!databaseId) return undefined;
+      const state = storeApi.getState();
+      return {
+        pages: state.pages,
+        properties: state.databases[databaseId]?.properties ?? {},
+        databaseId,
+      };
+    };
+
     // The ONLY store writes of the whole gesture:
     if (kind === 'create') {
       if (!databaseId) return;
       const span = preview.endKey !== preview.startKey;
       const endId = span ? (ensureEndProp()?.id ?? null) : endPropId;
-      addPage(databaseId, buildCreateProperties(preview, startPropId, endId));
+      addPage(databaseId, buildCreateProperties(preview, startPropId, endId, writeCtx()));
       return;
     }
     if (!event || !hasMoved) return;
     if (kind === 'move') {
-      applyMoveDrag(event, diffDayKeys(preview.startKey, event.startKey), startPropId, updatePageProperty, ensureEndProp);
+      applyMoveDrag(event, diffDayKeys(preview.startKey, event.startKey), startPropId, updatePageProperty, ensureEndProp, writeCtx());
     } else if (kind === 'resize-left') {
-      applyResizeStartDrag(event, preview.startKey, startPropId, updatePageProperty);
+      applyResizeStartDrag(event, preview.startKey, startPropId, updatePageProperty, writeCtx());
     } else {
-      applyResizeEndDrag(event, preview.endKey, updatePageProperty, ensureEndProp);
+      applyResizeEndDrag(event, preview.endKey, updatePageProperty, ensureEndProp, writeCtx());
     }
-  }, [drag, startPropId, endPropId, databaseId, addPage, updatePageProperty, ensureEndProp]);
+  }, [drag, startPropId, endPropId, databaseId, addPage, updatePageProperty, ensureEndProp, storeApi]);
 
   useEffect(() => () => clearRollover(), []);
 

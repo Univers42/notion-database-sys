@@ -19,6 +19,7 @@ import {
   type DateFormatLabel, type RemindOption,
 } from '../../timeline/timelineDatePickerTypes';
 import { advisoryDateLabel, isAdvisoryDateTool, parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { sampleColumnValues, storedNumericDate } from '../../../../store/live/storedDateWrite';
 import { formatViewerOffset } from '../../../../store/live/temporalZone';
 import { cn } from '../../../../utils/cn';
 import { safeString } from '../../../../utils/safeString';
@@ -56,8 +57,13 @@ export function DateCellEditor({ page, prop, value, onUpdate, onStopEditing, dat
   const endDate = parseCalendarDate(prop.endPropertyId ? page.properties[prop.endPropertyId] : null);
   const typed24h = Boolean(prop.typeContract && !prop.typeContract.affinity);
   const fmtOpts = { format: prop.dateFormat, includeTime: prop.dateIncludeTime, typed24h };
-  const serializeDate = (date: Date, id = prop.id) =>
-    serializeCalendarEdit(date, id === prop.id ? value : page.properties[id], !!prop.dateIncludeTime);
+  const serializeDate = (date: Date, id = prop.id) => {
+    const state = storeApi.getState();
+    const targetProp = id === prop.id ? prop : state.databases[databaseId]?.properties[id];
+    const original = id === prop.id ? value : page.properties[id];
+    return storedNumericDate(date, original, targetProp, sampleColumnValues(state.pages, databaseId, id))
+      ?? serializeCalendarEdit(date, id === prop.id ? value : page.properties[id], !!prop.dateIncludeTime);
+  };
   const persist = (updates: Record<string, unknown>) =>
     storeApi.getState().updateProperty(databaseId, prop.id, updates);
 

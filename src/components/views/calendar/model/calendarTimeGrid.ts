@@ -16,6 +16,7 @@
 // (the classic day-column partitioning Google/Outlook use).
 
 import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { storedNumericDateFor, type DateWriteContext } from '../../../../store/live/storedDateWrite';
 import { MINUTES_PER_DAY, SLOT_MINUTES } from './calendarTypes';
 
 /** Minutes since local midnight of the ISO's own day. */
@@ -102,9 +103,15 @@ export function nowLineMinutes(now: Date, dayKey: string): number | null {
 }
 
 /** Applies a snapped time-of-day to an ISO datetime, keeping its date. */
-export function withMinutesOfDay(iso: string, minutes: number): string {
+export function withMinutesOfDay(
+  iso: string,
+  minutes: number,
+  ctx?: DateWriteContext,
+  pageId?: string,
+  propId?: string,
+): string | number {
   const d = parseCalendarDate(iso);
   if (!d) return iso;
   d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return serializeCalendarEdit(d, iso, true);
+  return (propId ? storedNumericDateFor(d, propId, ctx, pageId) : null) ?? serializeCalendarEdit(d, iso, true);
 }

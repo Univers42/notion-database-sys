@@ -17,6 +17,8 @@
 // minutes by y inside the column.
 
 import { parseCalendarDate } from '../../../store/live/calendarDate';
+import type { DateWriteContext } from '../../../store/live/storedDateWrite';
+import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { differenceInCalendarDays } from 'date-fns';
 import { offsetPxToMinutes, withMinutesOfDay } from './model/calendarTimeGrid';
@@ -48,8 +50,8 @@ interface Options {
   hourHeight: number;
   startPropId: string | undefined;
   databaseId: string | undefined;
-  updatePageProperty: (pageId: string, propId: string, value: string) => void;
-  addPage: (databaseId: string, properties: Record<string, string>) => void;
+  updatePageProperty: (pageId: string, propId: string, value: string | number) => void;
+  addPage: (databaseId: string, properties: Record<string, string | number>) => void;
   ensureEndProp: () => { id: string } | null;
 }
 
@@ -58,6 +60,7 @@ interface ColRect { dayKey: DayKey; left: number; right: number; top: number; zo
 export function useCalendarTimeDrag({
   hourHeight, startPropId, databaseId, updatePageProperty, addPage, ensureEndProp,
 }: Options) {
+  const storeApi = useStoreApi();
   const [drag, setDrag] = useState<TimeDragState | null>(null);
   const originRef = useRef<TimedOrigin | null>(null);
   const anchorMinRef = useRef(0);
@@ -147,13 +150,19 @@ export function useCalendarTimeDrag({
     setDrag(null);
     if (hasMoved) suppressClickRef.current = true;
 
+    const writeCtx: DateWriteContext | undefined = databaseId
+      ? { pages: storeApi.getState().pages, properties: storeApi.getState().databases[databaseId]?.properties ?? {}, databaseId }
+      : undefined;
+    const writeTime = (iso: string, minutes: number, propId: string, pageId?: string) =>
+      withMinutesOfDay(iso, minutes, writeCtx, pageId, propId);
+
     // The ONLY store writes of the gesture:
     if (kind === 'create') {
       if (!databaseId) return;
-      const startIso = withMinutesOfDay(fromDayKey(dayKey).toISOString(), startMin);
-      const props: Record<string, string> = { [startPropId]: startIso };
+      const dayIso = fromDayKey(dayKey).toISOString();
+      const props: Record<string, string | number> = { [startPropId]: writeTime(dayIso, startMin, startPropId) };
       const endProp = ensureEndProp();
-      if (endProp) props[endProp.id] = withMinutesOfDay(fromDayKey(dayKey).toISOString(), endMin);
+      if (endProp) props[endProp.id] = writeTime(dayIso, endMin, endProp.id);
       addPage(databaseId, props);
       return;
     }
@@ -162,12 +171,14 @@ export function useCalendarTimeDrag({
       const start = parseCalendarDate(origin.startIso);
       if (!start) return;
       const dayDelta = differenceInCalendarDays(fromDayKey(dayKey), start);
-      const movedStart = withMinutesOfDay(shiftIsoPreservingTime(origin.startIso, dayDelta), startMin);
+      const movedStart = writeTime(String(shiftIsoPreservingTime(origin.startIso, dayDelta)), startMin, startPropId, origin.pageId);
       updatePageProperty(origin.pageId, startPropId, movedStart);
       if (origin.endIso) {
-        const movedEnd = withMinutesOfDay(shiftIsoPreservingTime(origin.endIso, dayDelta), endMin);
         const endProp = ensureEndProp();
-        if (endProp) updatePageProperty(origin.pageId, endProp.id, movedEnd);
+        if (endProp) {
+          const movedEnd = writeTime(String(shiftIsoPreservingTime(origin.endIso, dayDelta)), endMin, endProp.id, origin.pageId);
+          updatePageProperty(origin.pageId, endProp.id, movedEnd);
+        }
       }
       return;
     }
@@ -175,8 +186,8 @@ export function useCalendarTimeDrag({
     const endProp = ensureEndProp();
     if (!endProp) return;
     updatePageProperty(origin.pageId, endProp.id,
-      withMinutesOfDay(origin.endIso ?? origin.startIso, endMin));
-  }, [drag, startPropId, databaseId, addPage, updatePageProperty, ensureEndProp]);
+      writeTime(origin.endIso ?? origin.startIso, endMin, endProp.id, origin.pageId));
+  }, [drag, startPropId, databaseId, addPage, updatePageProperty, ensureEndProp, storeApi]);
 
   return { drag, suppressClickRef, begin, handlePointerMove, handlePointerUp };
 }

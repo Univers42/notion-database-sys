@@ -14,6 +14,8 @@ import React from 'react';
 import { addDays } from 'date-fns';
 import { clampDuration, type BarGeometry } from './TimelineViewHelpers';
 import { type DragKind, EDGE_SCROLL_ZONE, EDGE_SCROLL_SPEED } from './timelineTypes';
+import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
+import type { SchemaProperty } from '../../../types/database';
 
 /** Handle edge auto-scrolling during a drag operation. */
 export function handleAutoScroll(
@@ -83,60 +85,64 @@ export function computeDragPosition(
 export function applyCreateDrag(
   originBar: BarGeometry, delta: number, pageId: string,
   startDate: Date, startPropId: string,
-  updateProp: (pid: string, propId: string, val: string) => void,
-  ensureEndProp: () => { id: string } | null,
+  updateProp: (pid: string, propId: string, val: string | number) => void,
+  ensureEndProp: () => SchemaProperty | null,
+  ctx?: DateWriteContext,
 ): void {
   const anchor = originBar.startDay;
   if (delta === 0) {
-    updateProp(pageId, startPropId, addDays(startDate, anchor).toISOString());
+    updateProp(pageId, startPropId, storedNumericDateFor(addDays(startDate, anchor), startPropId, ctx, pageId) ?? addDays(startDate, anchor).toISOString());
     return;
   }
   const { s, e } = clampDuration(anchor, anchor + delta);
-  updateProp(pageId, startPropId, addDays(startDate, s).toISOString());
+  updateProp(pageId, startPropId, storedNumericDateFor(addDays(startDate, s), startPropId, ctx, pageId) ?? addDays(startDate, s).toISOString());
   const ep = ensureEndProp();
-  if (ep) updateProp(pageId, ep.id, addDays(startDate, e).toISOString());
+  if (ep) updateProp(pageId, ep.id, storedNumericDateFor(addDays(startDate, e), ep.id, ctx, pageId, ep) ?? addDays(startDate, e).toISOString());
 }
 
 /** Apply drag delta for the 'move' kind. */
 export function applyMoveDrag(
   originBar: BarGeometry, delta: number, pageId: string,
   startDate: Date, startPropId: string,
-  updateProp: (pid: string, propId: string, val: string) => void,
-  ensureEndProp: () => { id: string } | null,
+  updateProp: (pid: string, propId: string, val: string | number) => void,
+  ensureEndProp: () => SchemaProperty | null,
+  ctx?: DateWriteContext,
 ): void {
   const newStart = addDays(startDate, originBar.startDay + delta);
-  updateProp(pageId, startPropId, newStart.toISOString());
+  updateProp(pageId, startPropId, storedNumericDateFor(newStart, startPropId, ctx, pageId) ?? newStart.toISOString());
   if (!originBar.hasEndDate) return;
   const ep = ensureEndProp();
   if (!ep) return;
   const newEnd = addDays(startDate, originBar.endDay + delta);
-  updateProp(pageId, ep.id, newEnd.toISOString());
+  updateProp(pageId, ep.id, storedNumericDateFor(newEnd, ep.id, ctx, pageId, ep) ?? newEnd.toISOString());
 }
 
 /** Apply drag delta for the 'resize-left' kind. */
 export function applyResizeLeftDrag(
   originBar: BarGeometry, delta: number, pageId: string,
   startDate: Date, startPropId: string,
-  updateProp: (pid: string, propId: string, val: string) => void,
-  ensureEndProp: () => { id: string } | null,
+  updateProp: (pid: string, propId: string, val: string | number) => void,
+  ensureEndProp: () => SchemaProperty | null,
+  ctx?: DateWriteContext,
 ): void {
   const { s } = clampDuration(originBar.startDay + delta, originBar.endDay);
-  updateProp(pageId, startPropId, addDays(startDate, s).toISOString());
+  updateProp(pageId, startPropId, storedNumericDateFor(addDays(startDate, s), startPropId, ctx, pageId) ?? addDays(startDate, s).toISOString());
   if (originBar.hasEndDate) return;
   const ep = ensureEndProp();
   if (!ep) return;
-  updateProp(pageId, ep.id, addDays(startDate, originBar.endDay).toISOString());
+  updateProp(pageId, ep.id, storedNumericDateFor(addDays(startDate, originBar.endDay), ep.id, ctx, pageId, ep) ?? addDays(startDate, originBar.endDay).toISOString());
 }
 
 /** Apply drag delta for the 'resize-right' kind. */
 export function applyResizeRightDrag(
   originBar: BarGeometry, delta: number, pageId: string,
   startDate: Date,
-  updateProp: (pid: string, propId: string, val: string) => void,
-  ensureEndProp: () => { id: string } | null,
+  updateProp: (pid: string, propId: string, val: string | number) => void,
+  ensureEndProp: () => SchemaProperty | null,
+  ctx?: DateWriteContext,
 ): void {
   const { e: end } = clampDuration(originBar.startDay, originBar.endDay + delta);
   const ep = ensureEndProp();
   if (!ep) return;
-  updateProp(pageId, ep.id, addDays(startDate, end).toISOString());
+  updateProp(pageId, ep.id, storedNumericDateFor(addDays(startDate, end), ep.id, ctx, pageId, ep) ?? addDays(startDate, end).toISOString());
 }

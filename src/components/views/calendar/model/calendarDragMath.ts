@@ -16,6 +16,7 @@
 // hook stays a thin wiring layer.
 
 import { parseCalendarDate, serializeCalendarEdit } from '../../../../store/live/calendarDate';
+import { storedNumericDateFor, type DateWriteContext } from '../../../../store/live/storedDateWrite';
 import { addDays } from 'date-fns';
 import type { CalendarDragKind, CalEvent, CellRect, DayKey } from './calendarTypes';
 import { diffDayKeys, fromDayKey } from './calendarGrid';
@@ -89,12 +90,20 @@ export function previewDrag(
 }
 
 /** Shifts an ISO datetime by whole days, keeping its time-of-day. */
-export function shiftIsoPreservingTime(iso: string, days: number): string {
+export function shiftIsoPreservingTime(
+  iso: string,
+  days: number,
+  ctx?: DateWriteContext,
+  pageId?: string,
+  propId?: string,
+): string | number {
   const date = parseCalendarDate(iso);
-  return date ? serializeCalendarEdit(addDays(date, days), iso, iso.length > 10) : iso;
+  if (!date) return iso;
+  return (propId ? storedNumericDateFor(addDays(date, days), propId, ctx, pageId) : null)
+    ?? serializeCalendarEdit(addDays(date, days), iso, iso.length > 10);
 }
 
-type UpdateFn = (pageId: string, propId: string, value: string) => void;
+type UpdateFn = (pageId: string, propId: string, value: string | number) => void;
 type EnsureFn = () => { id: string } | null;
 
 /** Move: shift start (and end when ranged) by the drag delta. Never creates
@@ -105,12 +114,14 @@ export function applyMoveDrag(
   startPropId: string,
   updateProp: UpdateFn,
   ensureEndProp: EnsureFn,
+  ctx?: DateWriteContext,
 ): void {
   if (deltaDays === 0) return;
-  updateProp(ev.pageId, startPropId, shiftIsoPreservingTime(ev.startIso, deltaDays));
+  updateProp(ev.pageId, startPropId, shiftIsoPreservingTime(ev.startIso, deltaDays, ctx, ev.pageId, startPropId));
   if (!ev.endIso) return;
   const endProp = ensureEndProp();
-  if (endProp) updateProp(ev.pageId, endProp.id, shiftIsoPreservingTime(ev.endIso, deltaDays));
+  if (!endProp) return;
+  updateProp(ev.pageId, endProp.id, shiftIsoPreservingTime(ev.endIso, deltaDays, ctx, ev.pageId, endProp.id));
 }
 
 /** Resize-left: move the start to `newStartKey` (time-of-day preserved). */
@@ -119,10 +130,11 @@ export function applyResizeStartDrag(
   newStartKey: DayKey,
   startPropId: string,
   updateProp: UpdateFn,
+  ctx?: DateWriteContext,
 ): void {
   const delta = diffDayKeys(newStartKey, ev.startKey);
   if (delta === 0) return;
-  updateProp(ev.pageId, startPropId, shiftIsoPreservingTime(ev.startIso, delta));
+  updateProp(ev.pageId, startPropId, shiftIsoPreservingTime(ev.startIso, delta, ctx, ev.pageId, startPropId));
 }
 
 /** Resize-right: write the end — the gesture that upgrades a point event to
@@ -132,12 +144,13 @@ export function applyResizeEndDrag(
   newEndKey: DayKey,
   updateProp: UpdateFn,
   ensureEndProp: EnsureFn,
+  ctx?: DateWriteContext,
 ): void {
   const endProp = ensureEndProp();
   if (!endProp) return;
   const base = ev.endIso ?? ev.startIso;
   const baseKey = ev.endIso ? ev.endKey : ev.startKey;
-  updateProp(ev.pageId, endProp.id, shiftIsoPreservingTime(base, diffDayKeys(newEndKey, baseKey)));
+  updateProp(ev.pageId, endProp.id, shiftIsoPreservingTime(base, diffDayKeys(newEndKey, baseKey), ctx, ev.pageId, endProp.id));
 }
 
 /** Properties for a drag-created page: start always, end only for a span. */
@@ -145,12 +158,13 @@ export function buildCreateProperties(
   preview: DragPreview,
   startPropId: string,
   endPropId: string | null,
-): Record<string, string> {
-  const props: Record<string, string> = {
-    [startPropId]: fromDayKey(preview.startKey).toISOString(),
+  ctx?: DateWriteContext,
+): Record<string, string | number> {
+  const props: Record<string, string | number> = {
+    [startPropId]: storedNumericDateFor(fromDayKey(preview.startKey), startPropId, ctx) ?? fromDayKey(preview.startKey).toISOString(),
   };
   if (endPropId && preview.endKey !== preview.startKey) {
-    props[endPropId] = fromDayKey(preview.endKey).toISOString();
+    props[endPropId] = storedNumericDateFor(fromDayKey(preview.endKey), endPropId, ctx) ?? fromDayKey(preview.endKey).toISOString();
   }
   return props;
 }

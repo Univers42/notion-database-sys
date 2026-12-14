@@ -12,8 +12,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { CivilFields } from '../../../../store/live/civilCalendar';
-import { HINT_SAMPLE } from '../../../../store/live/columnHints';
 import type { FamilyName } from '../../../../store/live/columnTool';
+import { sampleColumnValues } from '../../../../store/live/storedDateWrite';
 import {
   commitDecision,
   commitNewTemporal,
@@ -51,17 +51,6 @@ type ResolvedPanel = {
 
 type Resolved = { readonly mode: 'text' } | ResolvedPanel;
 
-function sampleColumnValues(props: CellRendererProps): unknown[] {
-  const pages = Object.values(props.storeApi.getState().pages);
-  const values: unknown[] = [];
-  for (const page of pages) {
-    if (page.databaseId !== props.databaseId) continue;
-    values.push(page.properties[props.prop.id]);
-    if (values.length >= HINT_SAMPLE) break;
-  }
-  return values;
-}
-
 function resolveInitial(props: CellRendererProps): Resolved {
   const kind = temporalKindOf(props.tool);
   if (!kind || !props.tool) return { mode: 'text' };
@@ -74,12 +63,13 @@ function resolveInitial(props: CellRendererProps): Resolved {
     return { mode: 'panel', kind, declaredFamily, cell, column: null, shape, initialFields: cell.fields };
   }
   const initialFields = todayCivil();
+  const columnValues = sampleColumnValues(props.storeApi.getState().pages, props.databaseId, props.prop.id);
   if (declaredFamily !== null) {
-    const shape = declaredEmptyShape(declaredFamily, sampleColumnValues(props));
+    const shape = declaredEmptyShape(declaredFamily, columnValues);
     if (!shape) return { mode: 'text' };
     return { mode: 'panel', kind, declaredFamily, cell: null, column: null, shape, initialFields };
   }
-  const column = detectColumnEncoding(sampleColumnValues(props), kind);
+  const column = detectColumnEncoding(columnValues, kind);
   if (commitNewTemporal(column, kind, initialFields) === null) return { mode: 'text' };
   const shape = column.kind === 'text' && column.shape ? column.shape : fallbackShape;
   return { mode: 'panel', kind, declaredFamily: null, cell: null, column, shape, initialFields };

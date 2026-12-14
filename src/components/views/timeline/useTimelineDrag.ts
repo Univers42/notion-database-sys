@@ -15,6 +15,7 @@ import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { findDateProperties, type BarGeometry } from './TimelineViewHelpers';
 import type { SchemaProperty } from '../../../types/database';
 import type { DragKind, DragState } from './timelineTypes';
+import type { DateWriteContext } from '../../../store/live/storedDateWrite';
 import { handleAutoScroll, computeDragPosition, applyMoveDrag, applyResizeLeftDrag, applyResizeRightDrag, applyCreateDrag } from './timelineDragUtils';
 import { cssZoomOf } from '../../../lib/cssZoom';
 
@@ -25,7 +26,7 @@ interface UseTimelineDragOptions {
   /** The view-selected end property (Dates menu); null → name heuristic. */
   endPropId: string | null;
   dbId: string;
-  updatePageProperty: (pageId: string, propId: string, val: string) => void;
+  updatePageProperty: (pageId: string, propId: string, val: string | number) => void;
 }
 
 export function useTimelineDrag({
@@ -160,22 +161,27 @@ export function useTimelineDrag({
       const delta = currentDay - dragState.originDayIdx;
       const { originBar, pageId, kind, hasMoved } = dragState;
 
+      const state = storeApi.getState();
+      const writeCtx: DateWriteContext | undefined = dbId
+        ? { pages: state.pages, properties: state.databases[dbId]?.properties ?? {}, databaseId: dbId }
+        : undefined;
+
       if (kind === 'create') {
         // A plain click (no move) still commits: single-day date on the record.
-        applyCreateDrag(originBar, hasMoved ? delta : 0, pageId, startDate, startPropId, updatePageProperty, ensureEndProp);
+        applyCreateDrag(originBar, hasMoved ? delta : 0, pageId, startDate, startPropId, updatePageProperty, ensureEndProp, writeCtx);
       } else if (hasMoved && delta !== 0) {
         if (kind === 'move') {
-          applyMoveDrag(originBar, delta, pageId, startDate, startPropId, updatePageProperty, ensureEndProp);
+          applyMoveDrag(originBar, delta, pageId, startDate, startPropId, updatePageProperty, ensureEndProp, writeCtx);
         } else if (kind === 'resize-left') {
-          applyResizeLeftDrag(originBar, delta, pageId, startDate, startPropId, updatePageProperty, ensureEndProp);
+          applyResizeLeftDrag(originBar, delta, pageId, startDate, startPropId, updatePageProperty, ensureEndProp, writeCtx);
         } else {
-          applyResizeRightDrag(originBar, delta, pageId, startDate, updatePageProperty, ensureEndProp);
+          applyResizeRightDrag(originBar, delta, pageId, startDate, updatePageProperty, ensureEndProp, writeCtx);
         }
       }
 
       setDragState(null);
     },
-    [dragState, getDayFromMouse, startDate, startPropId, updatePageProperty, ensureEndProp],
+    [dragState, getDayFromMouse, startDate, startPropId, dbId, storeApi, updatePageProperty, ensureEndProp],
   );
 
   return {

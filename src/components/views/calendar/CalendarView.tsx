@@ -17,7 +17,8 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { addMonths, addWeeks, addDays } from 'date-fns';
-import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
 import { useViewPages } from '../../../hooks/useViewPages';
 import { CalendarHeader } from './CalendarHeader';
@@ -64,6 +65,7 @@ export function CalendarView() {
   const updateViewSettings = useDatabaseStore(s => s.updateViewSettings);
   const openPage = useDatabaseStore(s => s.openPage);
   const addPage = useDatabaseStore(s => s.addPage);
+  const storeApi = useStoreApi();
   const canCreate = useCanCreateRecords();
   const getPageTitle = useDatabaseStore(s => s.getPageTitle);
   const view = activeViewId ? views[activeViewId] : null;
@@ -140,7 +142,8 @@ export function CalendarView() {
   const quickCreate = (day: DayInfo | Date): void => {
     if (!canCreate || !database || !startProp) return;
     const date = day instanceof Date ? day : day.date;
-    addPage(database.id, { [startProp.id]: date.toISOString() });
+    const ctx: DateWriteContext = { pages: storeApi.getState().pages, properties: database.properties, databaseId: database.id };
+    addPage(database.id, { [startProp.id]: storedNumericDateFor(date, startProp.id, ctx, undefined, startProp) ?? date.toISOString() });
   };
 
   useCalendarKeyboard(rootRef, action => {

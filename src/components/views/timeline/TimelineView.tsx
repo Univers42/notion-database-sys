@@ -11,6 +11,7 @@
 /* ************************************************************************** */
 
 import { parseCalendarDate, serializeCalendarEdit } from '../../../store/live/calendarDate';
+import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
@@ -101,13 +102,23 @@ export function TimelineView() {
     [dragState, startProp, beginCreate],
   );
 
+  const writeCtx = useCallback((): DateWriteContext => {
+    const state = storeApi.getState();
+    return { pages: state.pages, properties: state.databases[dbId]?.properties ?? {}, databaseId: dbId };
+  }, [storeApi, dbId]);
+
   // Keyboard alternative to the drag: set a single-day date on the record.
   const handleLaneKeySet = useCallback(
     (pageId: string, dayIdx: number) => {
       if (!startProp) return;
-      updatePageProperty(pageId, startProp.id, addDays(startDate, dayIdx).toISOString());
+      updatePageProperty(
+        pageId,
+        startProp.id,
+        storedNumericDateFor(addDays(startDate, dayIdx), startProp.id, writeCtx(), pageId, startProp)
+          ?? addDays(startDate, dayIdx).toISOString(),
+      );
     },
-    [startProp, startDate, updatePageProperty],
+    [startProp, startDate, writeCtx, updatePageProperty],
   );
 
   const handleDatesChange = useCallback(
@@ -129,7 +140,8 @@ export function TimelineView() {
   if (dpPage && endProp && dpPage.properties[endProp.id]) dpEndDate = parseCalendarDate(dpPage.properties[endProp.id]);
   const dpHasEnd = dpEndDate !== null;
   const serializeDate = (date: Date, id: string) =>
-    serializeCalendarEdit(date, dpPage?.properties[id], !!startProp?.dateIncludeTime);
+    storedNumericDateFor(date, id, writeCtx(), dpPage?.id)
+      ?? serializeCalendarEdit(date, dpPage?.properties[id], !!startProp?.dateIncludeTime);
 
   useEffect(() => {
     if (scrollRef.current && todayIdx >= 0) {
@@ -166,7 +178,7 @@ export function TimelineView() {
             displayedPages={displayedPages} config={config} hoverRow={hoverRow}
             getPageTitle={getPageTitle} openPage={openPage} setHoverRow={setHoverRow}
             titleLabel={database.properties[database.titlePropertyId]?.name ?? 'Name'}
-            onAddPage={canCreate ? () => addPage(database.id, { [startProp.id]: today.toISOString() }) : undefined}
+            onAddPage={canCreate ? () => addPage(database.id, { [startProp.id]: storedNumericDateFor(today, startProp.id, writeCtx(), undefined, startProp) ?? today.toISOString() }) : undefined}
           />
         )}
         {/* isolate: as in TableView, the sticky day header and bar handles are
@@ -192,7 +204,7 @@ export function TimelineView() {
               className={cn(`flex items-center text-ink-muted
                          hover:bg-hover-surface-soft cursor-pointer transition-colors text-left`)}
               style={{ height: config.rowHeight }}
-              onClick={() => addPage(database.id, { [startProp.id]: today.toISOString() })}
+              onClick={() => addPage(database.id, { [startProp.id]: storedNumericDateFor(today, startProp.id, writeCtx(), undefined, startProp) ?? today.toISOString() })}
             >
               <div className={cn("flex items-center gap-1 px-3 text-xs")}>
                 <Plus className={cn("w-3.5 h-3.5")} /><span>New</span>
@@ -215,7 +227,17 @@ export function TimelineView() {
             else { const ep = findEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, null); }
           }}
           onToggleEndDate={enabled => {
-            if (enabled && dpStartDate) { const ep = ensureEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, addDays(dpStartDate, 3).toISOString()); }
+            if (enabled && dpStartDate) {
+              const ep = ensureEndProp();
+              if (ep) {
+                updatePageProperty(
+                  datePicker.pageId,
+                  ep.id,
+                  storedNumericDateFor(addDays(dpStartDate, 3), ep.id, writeCtx(), datePicker.pageId, ep)
+                    ?? addDays(dpStartDate, 3).toISOString(),
+                );
+              }
+            }
             else { const ep = findEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, null); }
           }}
           onClear={() => { updatePageProperty(datePicker.pageId, startProp.id, null); const ep = findEndProp(); if (ep) updatePageProperty(datePicker.pageId, ep.id, null); }}
