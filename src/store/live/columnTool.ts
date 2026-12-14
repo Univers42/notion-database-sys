@@ -99,6 +99,14 @@ export function columnToolFor(
   return resolveColumnTool(property, hint === undefined ? base : { mode: 'smart', hint, asText });
 }
 
+export function recordDateTool(property: SchemaProperty, view: ColumnView): ColumnTool | undefined {
+  // Older mounts expose the timestamp flag without a type contract.
+  const typed = property.typeContract ? property : {
+    ...property, typeContract: { family: property.dateIncludeTime ? 'datetime' : 'date' },
+  };
+  return columnToolFor(typed, view) ?? undefined;
+}
+
 /** Every column's tool for one table. Properties without a type contract are absent. */
 export function columnTools(
   properties: Readonly<Record<string, SchemaProperty>>,
