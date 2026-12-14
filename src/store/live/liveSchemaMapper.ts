@@ -134,6 +134,8 @@ export function mapLiveColumn(column: LiveColumnSchema, dbId: string): SchemaPro
           table: column.references.table,
         }),
         type: 'one_way',
+        // A SQL FK column holds a single referenced key, not a Notion multi-relation.
+        limit: 1,
       },
     };
   }

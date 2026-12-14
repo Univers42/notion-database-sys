@@ -15,6 +15,12 @@ import { useDatabaseStore } from '../../store/dbms/hardcoded/useDatabaseStore';
 import type { SchemaProperty, PropertyValue } from '../../types/database';
 import { X, Search, ArrowUpRight, ExternalLink, CheckCircle2 } from 'lucide-react';
 import { CellPortal } from './CellPortal';
+import {
+  canClearRelation,
+  isSingleRelation,
+  pickRelationValue,
+  relationSearchPlaceholder,
+} from './relationPickerModel';
 import { useListHighlight } from '../../hooks/useListHighlight';
 import { cn } from '../../utils/cn';
 
@@ -39,6 +45,8 @@ export function RelationCellEditor({ property, value, pageId, databaseId: _datab
   const targetDb = targetDbId ? databases[targetDbId] : null;
   const titlePropId = targetDb?.titlePropertyId;
   const selectedIds: string[] = Array.isArray(value) ? value : [];
+  const single = isSingleRelation(property);
+  const canClear = canClearRelation(property);
 
   const targetPages = useMemo(() => {
     if (!targetDbId) return [];
@@ -57,10 +65,9 @@ export function RelationCellEditor({ property, value, pageId, databaseId: _datab
   const { index: hi, setIndex: setHi, onArrowKey, activeRef } = useListHighlight(filteredPages.length);
 
   const toggleRelation = (rid: string) => {
-    const next = selectedIds.includes(rid)
-      ? selectedIds.filter(id => id !== rid)
-      : [...selectedIds, rid];
+    const { next, close } = pickRelationValue(selectedIds, rid, single);
     onUpdate(next);
+    if (close) onClose();
   };
 
   const openRelated = onOpenPage ? (rid: string) => { onClose(); onOpenPage(rid); } : undefined;
@@ -85,8 +92,11 @@ export function RelationCellEditor({ property, value, pageId, databaseId: _datab
 
   return (
     <CellPortal onClose={onClose} minWidth={340} maxWidth={560}>
-      <SearchBar search={search} setSearch={setSearch} onKeyDown={handleSearchKeyDown} targetDb={targetDb} canOpen={Boolean(openRelated)} />
-      <SelectedChips selectedIds={selectedIds} targetPages={targetPages} onRemove={rid => onUpdate(selectedIds.filter(id => id !== rid))} onOpen={openRelated} />
+      <SearchBar search={search} setSearch={setSearch} onKeyDown={handleSearchKeyDown} targetDb={targetDb}
+        canOpen={Boolean(openRelated)} single={single} placeholder={relationSearchPlaceholder(property, targetDb.name)} />
+      <SelectedChips selectedIds={selectedIds} targetPages={targetPages}
+        onRemove={canClear ? (rid => onUpdate(selectedIds.filter(id => id !== rid))) : undefined}
+        onOpen={openRelated} />
       <PageList filteredPages={filteredPages} selectedIds={selectedIds} search={search} onToggle={toggleRelation}
         highlightIndex={hi} onHover={setHi} activeRef={activeRef} />
     </CellPortal>
@@ -103,16 +113,19 @@ function UnconfiguredRelation() {
   );
 }
 
-function SearchBar({ search, setSearch, onKeyDown, targetDb, canOpen }: Readonly<{
+function SearchBar({ search, setSearch, onKeyDown, targetDb, canOpen, single, placeholder }: Readonly<{
   search: string; setSearch: (s: string) => void; onKeyDown: (e: React.KeyboardEvent) => void; targetDb: { icon?: string; name: string };
-  canOpen: boolean;
+  canOpen: boolean; single: boolean; placeholder: string;
 }>) {
+  const ariaLabel = single
+    ? (canOpen ? 'Search rows to choose — Enter selects, Ctrl+Enter opens' : 'Search rows to choose')
+    : (canOpen ? 'Search pages to link — Enter links or unlinks, Ctrl+Enter opens' : 'Search pages to link');
   return (
     <div className={cn("flex items-center gap-2 px-3 py-2 border-b border-line-light bg-surface-secondary-soft")}>
       <Search className={cn("w-4 h-4 text-ink-muted shrink-0")} />
       <input name="relation-search" autoFocus type="text" value={search} onChange={e => setSearch(e.target.value)}
-        aria-label={canOpen ? 'Search pages to link — Enter links or unlinks, Ctrl+Enter opens' : 'Search pages to link'} onKeyDown={onKeyDown}
-        className={cn("flex-1 text-sm bg-transparent outline-none placeholder:text-placeholder")} placeholder="Link or create a page…" />
+        aria-label={ariaLabel} onKeyDown={onKeyDown}
+        className={cn("flex-1 text-sm bg-transparent outline-none placeholder:text-placeholder")} placeholder={placeholder} />
       <div className={cn("flex items-center gap-1 text-xs text-ink-muted shrink-0")}>
         <span>In</span>
         <span className={cn("flex items-center gap-1 px-1.5 py-0.5 bg-surface-tertiary rounded text-ink-body-light font-medium")}>
@@ -125,7 +138,7 @@ function SearchBar({ search, setSearch, onKeyDown, targetDb, canOpen }: Readonly
 }
 
 function SelectedChips({ selectedIds, targetPages, onRemove, onOpen }: Readonly<{
-  selectedIds: string[]; targetPages: { id: string; title: string }[]; onRemove: (rid: string) => void;
+  selectedIds: string[]; targetPages: { id: string; title: string }[]; onRemove?: (rid: string) => void;
   onOpen?: (rid: string) => void;
 }>) {
   if (selectedIds.length === 0) return null;
@@ -147,7 +160,9 @@ function SelectedChips({ selectedIds, targetPages, onRemove, onOpen }: Readonly<
                 <span className={cn("max-w-[120px] truncate")}>{tp?.title || 'Untitled'}</span>
               </>
             )}
-            <button onClick={() => onRemove(rid)} aria-label={`Remove ${tp?.title || 'Untitled'}`} className={cn("hover:text-hover-accent-text-bolder ml-0.5")}><X className={cn("w-3 h-3")} /></button>
+            {onRemove && (
+              <button onClick={() => onRemove(rid)} aria-label={`Remove ${tp?.title || 'Untitled'}`} className={cn("hover:text-hover-accent-text-bolder ml-0.5")}><X className={cn("w-3 h-3")} /></button>
+            )}
           </span>
         );
       })}
