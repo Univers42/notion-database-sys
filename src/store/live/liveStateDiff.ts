@@ -139,7 +139,7 @@ function collectSchemaChanges(
 }
 
 /** (next, prev, live database id) → the write intents this persist implies. */
-export function diffLiveState(next: NotionState, prev: NotionState, databaseId: string): LiveStateDiff {
+export function diffLiveState(next: NotionState, prev: NotionState, databaseId: string, schemaOnly = false): LiveStateDiff {
   const diff: LiveStateDiff = {
     cellChanges: [], inserts: [], deletes: [],
     schemaAdds: [], schemaRemoves: [], schemaRetypes: [], skipped: [],
@@ -148,6 +148,8 @@ export function diffLiveState(next: NotionState, prev: NotionState, databaseId: 
   const prevDb = prev.databases[databaseId];
   if (!nextDb || !prevDb) return diff; // first load / teardown — never an edit
   const properties = nextDb.properties;
+  if (properties !== prevDb.properties) collectSchemaChanges(diff, properties, prevDb.properties);
+  if (schemaOnly) return diff;
   for (const [id, page] of Object.entries(next.pages)) {
     if (page.databaseId !== databaseId || !id.startsWith(`${databaseId}:`)) continue;
     const prevPage = prev.pages[id];
@@ -156,6 +158,5 @@ export function diffLiveState(next: NotionState, prev: NotionState, databaseId: 
     collectCellChanges(diff, page, prevPage, properties, ref.table, ref.pk);
   }
   collectRowChanges(diff, next, prev, databaseId, properties);
-  collectSchemaChanges(diff, properties, prevDb.properties);
   return diff;
 }

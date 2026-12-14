@@ -14,7 +14,7 @@
  * Coalescing outbox for live-mount writes. ONE ordered list per database:
  * cell changes coalesce by `${table}:${pk}` (later values for the same column
  * replace earlier pending ones, keeping the entry's queue position); inserts,
- * deletes and DDL stay FIFO. Entries persist to localStorage (pattern:
+ * deletes and column additions stay FIFO. Entries persist to localStorage (pattern:
  * src/shared/sync/outboxLedger.ts) under ONE shared key for all mounts, each
  * instance owning only its database's slice — so a reload mid-outage loses
  * nothing. Entries are removed only after the publisher confirms (ok), the
@@ -51,6 +51,10 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export type LiveWriteIntent =
   DistributiveOmit<Extract<LiveWriteEntry, { kind: 'insert' | 'delete' | 'ddl' }>, 'id' | 'databaseId'>;
 
+function canPersist(entry: LiveWriteIntent | LiveWriteEntry): boolean {
+  return entry?.kind !== 'ddl' || entry.request?.op === 'add_column';
+}
+
 function entryId(): string {
   try {
     return crypto.randomUUID();
@@ -74,7 +78,9 @@ export class LiveWriteQueue {
     this.databaseId = databaseId;
     this.storage = storage ?? (globalThis as { localStorage?: LiveQueueStorage }).localStorage;
     this.storageKey = storageKey;
-    this.entries = this.othersAndMine()[1];
+    const mine = this.othersAndMine()[1];
+    this.entries = mine.filter(canPersist);
+    if (mine.length !== this.entries.length) this.save();
   }
 
   /** Coalesce a row's cell edits: merge columns into the pending entry for
@@ -93,6 +99,7 @@ export class LiveWriteQueue {
 
   /** FIFO append for insert / delete / ddl intents. */
   enqueue(entry: LiveWriteIntent): void {
+    if (!canPersist(entry)) return;
     this.entries.push({ ...entry, id: entryId(), databaseId: this.databaseId });
     this.save();
   }
@@ -139,7 +146,7 @@ export class LiveWriteQueue {
       all = []; // unreadable ledger → start clean (entries re-derive from edits)
     }
     return [
-      all.filter((entry) => entry?.databaseId !== this.databaseId),
+      all.filter((entry) => entry?.databaseId !== this.databaseId && canPersist(entry)),
       all.filter((entry) => entry?.databaseId === this.databaseId && typeof entry.id === 'string'),
     ];
   }

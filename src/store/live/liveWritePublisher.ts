@@ -13,7 +13,7 @@
 /**
  * Drains the live write queue: cell updates via liveCellWrites (atomic /txn
  * on transactional engines, sequential on mongo), then inserts / deletes /
- * DDL in FIFO order. Inserts stay single `op=insert` calls because every
+ * additions in FIFO order. Confirmed drops and retypes bypass the queue. Inserts stay single `op=insert` calls because every
  * engine echoes the inserted row (PG RETURNING / MySQL last_insert_id echo /
  * Mongo _id echo) — the echoed pk becomes the real page id with no reload
  * guess; only a pk-less echo falls back to `state-replaced`. 5xx/network →
@@ -30,7 +30,7 @@ import { NO_PRIMARY_KEY } from './liveRowIdentity';
 import { emptyInsertData, liveInsertRejection } from './liveRowInsert';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
-import { drainLiveCells, encodeLiveCellData, type LiveCellEntry } from './liveCellWrites';
+import { drainLiveCells, encodeLiveCellData, serverRejectionReason, type LiveCellEntry } from './liveCellWrites';
 import { checkLiveRowCount, liveWriteFilter, postLiveDdl, writeLiveTableOp } from './liveWriteClient';
 import { LIVE_MAX_ATTEMPTS, type LiveWriteEntry, type LiveWriteQueue } from './liveWriteQueue';
 import type { LiveMountRef, LiveRowsResponse, LiveSchemaResponse, LiveTableSchema } from './liveTypes';
@@ -199,17 +199,20 @@ export class LiveWritePublisher {
   }
 
   /** One DDL op; success and hard rejection both refresh schema + state. */
-  private async sendDdl(entry: Extract<LiveWriteEntry, { kind: 'ddl' }>): Promise<boolean> {
+  async sendDdl(entry: { table: string; request: Record<string, unknown>; id?: string }): Promise<boolean> {
     const result = await postLiveDdl(this.deps.mount.dbId, entry.request);
-    if (result.status === 0 || result.status >= 500) return this.keepOrGiveUp(entry.id, 'ddl');
-    this.deps.queue.remove([entry.id]);
+    if (entry.id && (result.status === 0 || result.status >= 500)) return this.keepOrGiveUp(entry.id, 'ddl');
+    if (entry.id) this.deps.queue.remove([entry.id]);
     if (result.status < 200 || result.status >= 300) {
-      const why = result.status === 409
-        ? 'existing data is incompatible'
-        : result.status === 422 ? 'this engine has no schema DDL' : `HTTP ${result.status}`;
-      console.warn(`[live-db] schema change on "${entry.table}" was rejected (${why}) — reverting to the server schema`);
+      const reason = !entry.id && (result.status === 0 || result.status >= 500)
+        ? 'Schema change was not made or could not be confirmed. Check the database before trying again.'
+        : serverRejectionReason(result.status, result.body);
+      // Caveat: credential-like column names can also trigger the generic message.
+      const message = /:\/\/|bearer\s|token|eyJ[\w-]+\./i.test(reason)
+        ? `Schema change failed (HTTP ${result.status}).` : reason;
+      emitLiveWriteNotice({ table: entry.table, resolution: 'unknown', message });
     }
-    this.deps.onSchemaChanged?.(); // backend busted its cache on success; bust ours either way
+    this.deps.onSchemaChanged?.();
     this.deps.emit({ type: 'state-replaced' });
     return false;
   }

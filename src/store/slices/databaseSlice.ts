@@ -14,6 +14,7 @@ import type { AutomationRuleV2, DatabaseSchema, SchemaProperty, PropertyType, Se
 import type { StoreSet, StoreGet, DatabaseState } from '../dbms/hardcoded/storeTypes';
 import { withoutAutomations } from '../../lib/automations/migrateAutomations';
 import { defaultStatusSchema, needsStatusDefaults } from './statusDefaults';
+import { claimSchemaChange, isEngineColumn, isPresentationalRetype } from '../live/liveSchemaConsent';
 import { showNewProperty } from './propertyVisibility';
 
 /** A fresh ID property backfills every existing record in creation order and
@@ -82,7 +83,7 @@ export type DatabaseSlice = DatabaseSliceState & DatabaseSliceActions;
  *
  * Mutates `databases` and `views` state on schema changes (add/update/delete properties).
  */
-export function createDatabaseSlice(set: StoreSet, _get: StoreGet): DatabaseSliceActions {
+export function createDatabaseSlice(set: StoreSet, get: StoreGet): DatabaseSliceActions {
   return {
     renameDatabase: (databaseId, name) => set((state: DatabaseState) => ({
       databases: {
@@ -201,12 +202,17 @@ export function createDatabaseSlice(set: StoreSet, _get: StoreGet): DatabaseSlic
     updateProperty: (databaseId, propertyId, updates) => set((state: DatabaseState) => {
       const db = state.databases[databaseId];
       if (!db?.properties[propertyId]) return state;
+      const from = db.properties[propertyId].type;
       let merged: SchemaProperty = { ...db.properties[propertyId], ...updates };
       // Converting a property TO status with no options seeds the defaults —
       // the editor is never left staring at an empty group list.
       if (updates.type === 'status' && needsStatusDefaults(merged)) {
         merged = { ...merged, ...defaultStatusSchema(propertyId) };
       }
+      if (updates.type && updates.type !== from && isEngineColumn(databaseId, propertyId)
+        && !isPresentationalRetype(from, updates.type)
+        && !claimSchemaChange({ databaseId, columnId: propertyId, op: 'retype', toType: updates.type },
+          () => get().databases[databaseId]?.properties[propertyId] === merged)) return state;
       return {
         databases: {
           ...state.databases,
@@ -223,7 +229,10 @@ export function createDatabaseSlice(set: StoreSet, _get: StoreGet): DatabaseSlic
 
     deleteProperty: (databaseId, propertyId) => set((state: DatabaseState) => {
       const db = state.databases[databaseId];
-      if (!db) return state;
+      if (!db?.properties[propertyId]) return state;
+      const engine = isEngineColumn(databaseId, propertyId);
+      if (engine && !claimSchemaChange({ databaseId, columnId: propertyId, op: 'drop' },
+        () => get().databases[databaseId]?.properties === remainingProps)) return state;
       const { [propertyId]: _, ...remainingProps } = db.properties;
       // Unpair any date property whose interval END was the deleted property —
       // a dangling endPropertyId would silently break range display/drags.
@@ -235,7 +244,8 @@ export function createDatabaseSlice(set: StoreSet, _get: StoreGet): DatabaseSlic
 
       return {
         databases: { ...state.databases, [databaseId]: { ...db, properties: remainingProps } },
-        views: removePropertyFromViews(state.views, databaseId, propertyId),
+        // Preserve the saved position on refusal. The grid skips absent property ids.
+        views: engine ? state.views : removePropertyFromViews(state.views, databaseId, propertyId),
       };
     }),
 

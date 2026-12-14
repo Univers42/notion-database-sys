@@ -12,17 +12,10 @@
 
 /**
  * Write-side collaborator of LiveMountAdapter: persistState snapshots →
- * liveStateDiff → outbox queue → debounced publisher drain. Two echo guards
- * keep server-originated store mutations from re-entering the queue:
- * (1) a loadState/reload pages map is remembered by REFERENCE — a persist
- * whose `next.pages` is exactly that map is the reload itself, not an edit;
- * (2) corrective events (page-changed / page-deleted from conflict
- * reconciliation) record one-shot suppressions consumed by the next diff.
- * Schema edits become DDL intents via liveDdlMapper; UI-temp property ids
- * (`prop-*`, never a mapper column name) are filtered from drop/retype since
- * those columns never existed server-side. Unsupported schema intents are
- * surfaced via console.warn — the dbms host has no toast system (its only
- * error surface replaces the whole view), as noted in liveConflict.
+ * liveStateDiff → queue for rows and additions, direct send for confirmed
+ * destructive edits. Page identity suppresses reload echoes for rows only,
+ * since editing a column leaves the loaded pages untouched. Corrective
+ * events record one-shot suppressions consumed by the next diff.
  */
 
 import type { ChangeEvent, NotionState } from '../../component/types';
@@ -91,9 +84,14 @@ export class LiveAdapterWrites {
 
   /** persistState entry point: diff, enqueue, schedule a debounced drain. */
   persist(next: NotionState, prev?: NotionState): void {
-    if (!prev || next.pages === this.lastLoadedPages) return; // reload itself, not an edit
-    const diff = diffLiveState(next, prev, this.databaseId);
-    let mutated = this.enqueueRowChanges(diff);
+    if (!prev) return;
+    // A confirmed schema edit can still share every page with the initial load.
+    const schemaOnly = next.pages === this.lastLoadedPages;
+    if (schemaOnly && next.databases === prev.databases) return;
+    const diff = diffLiveState(next, prev, this.databaseId, schemaOnly);
+    // A reload can also restore saved local properties that were never new edits.
+    if (schemaOnly && prev.pages !== next.pages) diff.schemaAdds = [];
+    let mutated = !schemaOnly && this.enqueueRowChanges(diff);
     mutated = this.enqueueSchemaChanges(diff) || mutated;
     for (const message of diff.skipped) console.warn(`[live-db] ${message}`);
     if (mutated) this.publisher.schedule();
@@ -141,15 +139,18 @@ export class LiveAdapterWrites {
   }
 
   private enqueueSchemaChanges(diff: LiveStateDiff): boolean {
-    // Guard rails (UI-temp ids, derived `__*` presets, presentational
-    // text↔select drift) live in liveSchemaIntents — only honest engine
-    // changes come back as requests.
-    const intents = collectLiveDdlIntents(diff, this.table);
+    const intents = collectLiveDdlIntents(diff, this.databaseId);
     for (const message of intents.messages) console.warn(`[live-db] ${message}`);
+    let queued = false;
     for (const request of intents.requests) {
-      this.queue.enqueue({ kind: 'ddl', table: this.table, request });
+      if (request.op === 'add_column') {
+        this.queue.enqueue({ kind: 'ddl', table: this.table, request });
+        queued = true;
+      } else {
+        void this.publisher.sendDdl({ table: this.table, request });
+      }
     }
-    return intents.requests.length > 0;
+    return queued;
   }
 
   /** One-shot suppressions so corrective events never echo into the queue. */

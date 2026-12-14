@@ -17,6 +17,10 @@ import type { PropertyType, SchemaProperty } from '../types/database';
 import { offersTextToggle, resolveColumnTool, type ColumnTool } from '../store/live/columnTool';
 import { columnViewStore } from '../store/live/columnViewStore';
 import { useColumnView } from '../store/live/useColumnView';
+import { isEngineColumn, isPresentationalRetype } from '../store/live/liveSchemaConsent';
+import { parseLiveDatabaseId } from '../store/live/liveTypes';
+import { LiveSchemaConfirm } from './LiveSchemaConfirm';
+import { PropertyConfigActions } from './PropertyConfigActions';
 import { FormulaEditorPanel } from './FormulaEditorPanel';
 import { ButtonEditorPanel } from './ButtonEditorPanel';
 import { RelationEditorPanel } from './RelationEditorPanel';
@@ -25,9 +29,9 @@ import { AutofillConfigPanel } from './AutofillConfigPanel';
 import { isDatabaseLocked, isViewLocked } from '../lib/lockGuards';
 import { ActionButton, PropertyIconButton, IdFormatConfig, TYPE_OPTIONS, getPropIcon } from './propertyConfig/index';
 import {
-  ArrowUp, ArrowDown, Filter, Group, EyeOff, PanelLeftClose,
-  PanelRightClose, Trash2, ChevronRight, Sigma, GitBranch, ExternalLink,
-  Copy, Type, WrapText,
+  ArrowUp, ArrowDown, Filter, Group, EyeOff,
+  ChevronRight, Sigma, GitBranch, ExternalLink,
+  Type, WrapText,
   MousePointerClick,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
@@ -48,13 +52,10 @@ export function PropertyConfigPanel({
   const storeApi = useStoreApi();
   const {
     updateProperty, deleteProperty, togglePropertyVisibility,
-    addSort, addFilter, setGrouping, insertPropertyAt, duplicateProperty,
+    addSort, addFilter, setGrouping,
     updateViewSettings,
   } = storeApi.getState();
 
-  // Selective: subscribing to the whole store re-rendered the open panel on
-  // every page edit anywhere. The click handler captures a snapshot; read the
-  // live property so a type change (or any schema edit) reflects immediately.
   const property = useDatabaseStore(s => s.databases[databaseId]?.properties[propertySnapshot.id]) ?? propertySnapshot;
   const { mode, asText } = useColumnView(databaseId);
   const shown = asText.has(property.id);
@@ -65,6 +66,9 @@ export function PropertyConfigPanel({
   const viewLocked = useDatabaseStore(s => isViewLocked(s.views[viewId], s.databases[databaseId]));
   const schemaLocked = useDatabaseStore(s => isDatabaseLocked(s.databases[databaseId]));
 
+  const engine = isEngineColumn(databaseId, property.id);
+  const mount = parseLiveDatabaseId(databaseId);
+  const [pending, setPending] = useState<{ type?: PropertyType } | null>(null);
   const [propName, setPropName] = useState(property.name);
   const [showTypeList, setShowTypeList] = useState(false);
   const [typeSearch, setTypeSearch] = useState('');
@@ -92,6 +96,7 @@ export function PropertyConfigPanel({
   const propNameRef = useRef(propName);
   propNameRef.current = propName;
   const commitName = () => {
+    if (engine) return;
     const name = propNameRef.current.trim();
     const live = storeApi.getState().databases[databaseId]?.properties[property.id];
     if (name && live && name !== live.name) updateProperty(databaseId, property.id, { name });
@@ -103,7 +108,7 @@ export function PropertyConfigPanel({
     const handler = (e: MouseEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) commitAndCloseRef.current();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') commitAndCloseRef.current(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !panelRef.current?.querySelector('dialog[open]')) commitAndCloseRef.current(); };
     document.addEventListener('pointerdown', handler, true);
     document.addEventListener('mousedown', handler, true);
     document.addEventListener('keydown', onKey, true);
@@ -115,12 +120,13 @@ export function PropertyConfigPanel({
   }, []);
 
   const changeType = (newType: PropertyType) => {
-    if (newType !== property.type) updateProperty(databaseId, property.id, { type: newType });
     setShowTypeList(false);
+    if (newType === property.type) return;
+    if (engine && !isPresentationalRetype(property.type, newType)) setPending({ type: newType });
+    else updateProperty(databaseId, property.id, { type: newType });
   };
+  const remove = () => { deleteProperty(databaseId, property.id); onClose(); };
 
-  // Notion parity: every property is renamable (including the mandatory title);
-  // type is changeable everywhere except the title and id columns.
   const isTitle = property.type === 'title';
   const canChangeType = !isTitle && property.type !== 'id' && !schemaLocked;
   const filteredTypes = TYPE_OPTIONS.filter(t => t.label.toLowerCase().includes(typeSearch.toLowerCase()));
@@ -146,7 +152,8 @@ export function PropertyConfigPanel({
       <div className={cn("px-3 pt-3 pb-2")}>
         <div className={cn("flex items-center gap-2")}>
           <PropertyIconButton property={property} databaseId={databaseId} disabled={schemaLocked} />
-          <input name="property-name" ref={nameRef} value={propName} readOnly={schemaLocked}
+          <input name="property-name" ref={nameRef} value={propName} readOnly={engine || schemaLocked}
+            title={engine ? 'The column name belongs to the database.' : undefined}
             onChange={e => setPropName(e.target.value)} onBlur={commitName}
             // preventDefault: focus is back on the header by keypress time, and
             // Enter's keypress would click it and reopen this panel.
@@ -251,7 +258,7 @@ export function PropertyConfigPanel({
         <ActionButton icon={<Group className={cn("w-3.5 h-3.5")} />} label="Group by this property"
           onClick={() => { setGrouping(viewId, { propertyId: property.id }); onClose(); }} disabled={viewLocked} />
         <ActionButton icon={<EyeOff className={cn("w-3.5 h-3.5")} />} label="Hide in view"
-          onClick={() => { togglePropertyVisibility(viewId, property.id); onClose(); }} disabled={isTitle || viewLocked} />
+          onClick={() => { togglePropertyVisibility(viewId, property.id); onClose(); }} disabled={(!mount && isTitle) || viewLocked} />
         <ActionButton icon={<WrapText className={cn("w-3.5 h-3.5")} />}
           label={viewSettings.wrapContent ? 'Unwrap content' : 'Wrap content'}
           onClick={() => { updateViewSettings(viewId, { wrapContent: !viewSettings.wrapContent }); onClose(); }} disabled={viewLocked} />
@@ -264,23 +271,21 @@ export function PropertyConfigPanel({
 
       <div className={cn("h-px bg-surface-tertiary")} />
 
-      {/* ─── Structure actions (Notion order: insert / duplicate / delete) ─── */}
-      <div className={cn("py-1 px-1")}>
-        <ActionButton icon={<PanelLeftClose className={cn("w-3.5 h-3.5")} />} label="Insert left"
-          onClick={() => {
-            const view = storeApi.getState().views[viewId];
-            const idx = view?.visibleProperties.indexOf(property.id) ?? 0;
-            const prevPropId = idx > 0 ? view.visibleProperties[idx - 1] : null;
-            insertPropertyAt(databaseId, 'New column', 'text', viewId, prevPropId);
-            onClose();
-          }} disabled={schemaLocked} />
-        <ActionButton icon={<PanelRightClose className={cn("w-3.5 h-3.5")} />} label="Insert right"
-          onClick={() => { insertPropertyAt(databaseId, 'New column', 'text', viewId, property.id); onClose(); }} disabled={schemaLocked} />
-        <ActionButton icon={<Copy className={cn("w-3.5 h-3.5")} />} label="Duplicate property"
-          onClick={() => { duplicateProperty(databaseId, property.id, viewId); onClose(); }} disabled={isTitle || schemaLocked} />
-        <ActionButton icon={<Trash2 className={cn("w-3.5 h-3.5")} />} label="Delete property"
-          onClick={() => { deleteProperty(databaseId, property.id); onClose(); }} danger disabled={isTitle || schemaLocked} />
-      </div>
+      <PropertyConfigActions databaseId={databaseId} viewId={viewId} property={property}
+        schemaLocked={schemaLocked} engineOnly={!!tool?.engineOnly} onClose={onClose}
+        onDelete={engine ? () => setPending({}) : remove} />
+      {mount && pending && (
+        <LiveSchemaConfirm table={mount.table} from={property.type}
+          target={pending.type
+            ? { databaseId, columnId: property.id, op: 'retype', toType: pending.type }
+            : { databaseId, columnId: property.id, op: 'drop' }}
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            setPending(null);
+            if (pending.type) updateProperty(databaseId, property.id, { type: pending.type });
+            else remove();
+          }} />
+      )}
 
       {/* ─── Editor Portals ─── */}
       {showFormulaEditor && <FormulaEditorPanel databaseId={databaseId} propertyId={property.id} onClose={() => setShowFormulaEditor(false)} />}

@@ -20,9 +20,7 @@
  * (text/url/email/phone/title) → text, multi_select → array. relation is OUT
  * of v1 scope (FK creation needs a target-table pk contract) and everything
  * else (formula, rollup, …) has no honest engine shape — both are reported
- * `unsupported` and surfaced, never guessed. Destructive ops carry
- * `confirm: true`: the UI's property-delete is already a deliberate
- * danger-styled menu action, which is the confirmation surface.
+ * `unsupported` and surfaced, never guessed. Only the consent consumer may build a destructive request.
  */
 
 import type { SchemaProperty } from '../../component/types';
