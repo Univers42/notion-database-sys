@@ -28,6 +28,7 @@ import { layoutGroupRows, type GroupData } from './groupRowsLayout';
 import { useCanCreateRecords } from '../../../hooks/useHostAdapters';
 import { useSubItems } from './subItemsContext';
 import { canEditRow } from './rowLock';
+import { allTableProps, filterPropsByQuery, hiddenTableProps, visibleTableProps } from './tableViewProps';
 
 const NO_GROUPS: readonly GroupData[] = [];
 
@@ -71,26 +72,11 @@ export function useTableViewState(toolsRef?: React.RefObject<ReadonlyMap<string,
   const getColWidth = useColWidth();
   const [rowMenu, setRowMenu] = useState<{ pageId: string; x: number; y: number } | null>(null);
 
-  const visibleProps = useMemo(
-    () => (view && database) ? view.visibleProperties.map(id => database.properties[id]).filter(Boolean) : [],
-    [view, database]
-  );
-  const allProps = useMemo(
-    () => database ? Object.values(database.properties) : [],
-    [database]
-  );
-  const hiddenProps = useMemo(
-    () => allProps.filter(p => view ? !view.visibleProperties.includes(p.id) : true),
-    [allProps, view]
-  );
-  const filteredVisible = useMemo(
-    () => visibleProps.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase())),
-    [visibleProps, searchQuery]
-  );
-  const filteredHidden = useMemo(
-    () => hiddenProps.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase())),
-    [hiddenProps, searchQuery]
-  );
+  const visibleProps = useMemo(() => visibleTableProps(view, database), [view, database]);
+  const allProps = useMemo(() => allTableProps(database), [database]);
+  const hiddenProps = useMemo(() => hiddenTableProps(allProps, view), [allProps, view]);
+  const filteredVisible = useMemo(() => filterPropsByQuery(visibleProps, searchQuery), [visibleProps, searchQuery]);
+  const filteredHidden = useMemo(() => filterPropsByQuery(hiddenProps, searchQuery), [hiddenProps, searchQuery]);
 
   const pages = useViewPages(view?.id);
   // Grouping renders every group (its own per-group cap); the pager only
