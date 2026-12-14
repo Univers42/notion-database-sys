@@ -21,18 +21,27 @@ import {
 } from './PropertyRowEditors';
 import { AutofillValue } from './views/table/cellRenderers/AutofillCellRenderer';
 import { cn } from '../utils/cn';
+import { PropertyRowRefusal } from './PropertyRowRefusal';
 
-/** Renders a single property label and its inline editor in the page modal. */
-export function PropertyRow({ prop, page, pageId, database: _database }: Readonly<{
+type PropertyRowProps = Readonly<{
   prop: SchemaProperty;
   page: Page;
   pageId: string;
   database: DatabaseSchema;
-}>) {
+}>;
+
+/** Renders a single property label and its inline editor in the page modal.
+ * Keyed by page and property so a refusal message never follows the row to another field. */
+export function PropertyRow(props: PropertyRowProps) {
+  return <PropertyRowContent key={JSON.stringify([props.pageId, props.prop.id])} {...props} />;
+}
+
+function PropertyRowContent({ prop, page, pageId, database: _database }: PropertyRowProps) {
   const storeApi = useStoreApi();
   const { updatePageProperty } = storeApi.getState();
   const val = page.properties[prop.id];
-  const update = (v: unknown) => updatePageProperty(pageId, prop.id, v);
+  const [refusalReason, setRefusalReason] = React.useState<string | null>(null);
+  const update = (v: unknown) => setRefusalReason(updatePageProperty(pageId, prop.id, v));
 
   const editor = renderPropertyEditor(prop, val, page, update, storeApi);
 
@@ -42,7 +51,10 @@ export function PropertyRow({ prop, page, pageId, database: _database }: Readonl
         <span className={cn("text-ink-muted")}><PropIcon type={prop.type} className={cn("w-3.5 h-3.5")} /></span>
         <span className={cn("text-sm text-ink-secondary truncate")}>{prop.name}</span>
       </div>
-      {editor}
+      <div className={cn("min-w-0 flex-1")}>
+        {editor}
+        <PropertyRowRefusal reason={refusalReason} />
+      </div>
     </div>
   );
 }
