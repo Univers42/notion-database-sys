@@ -29,6 +29,7 @@ import { mapLiveTable } from './liveSchemaMapper';
 import { buildLiveDatabase, buildLivePage } from './liveStateBuilder';
 import { encodeLiveValue } from './liveValueCodec';
 import { resolveLiveConflict } from './liveConflict';
+import { permissionDeniedMessage } from './liveNotice';
 import { noteLiveOwnWrite } from './liveEchoRegistry';
 import { checkLiveRowCount, liveWriteFilter, writeLiveTableOp } from './liveWriteClient';
 import type { ChangeEvent } from '../../component/types';
@@ -93,6 +94,8 @@ const MAX_REASON_LENGTH = 200;
 
 /** Plain-text, single-line rejection reason from a 409/4xx response body. */
 export function serverRejectionReason(status: number, body: unknown): string {
+  const denied = permissionDeniedMessage({ status, body });
+  if (denied) return denied;
   const raw = body !== null && typeof body === 'object' && 'message' in body ? body.message : undefined;
   if (typeof raw === 'string') {
     const oneLine = raw.replace(/[\r\n\t]+/g, ' ').trim();
@@ -190,7 +193,8 @@ async function sendCellSingle(context: LiveCellWriteContext, item: ReadyCell): P
     return false;
   }
   const baseReason = serverRejectionReason(result.status, result.body);
-  const typedDetail = textInputTypedDetail(item.table, item.entry.data);
+  const denied = permissionDeniedMessage(result);
+  const typedDetail = denied ? null : textInputTypedDetail(item.table, item.entry.data);
   const reason = typedDetail ? `${baseReason}; ${typedDetail}` : baseReason;
   await reconcileLiveCell(context, item.entry, item.table, reason);
   return false;

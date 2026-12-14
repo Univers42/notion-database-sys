@@ -41,3 +41,29 @@ export function setLiveWriteNotifier(sink: ((notice: LiveWriteNotice) => void) |
 export function emitLiveWriteNotice(notice: LiveWriteNotice): void {
   noticeSink?.(notice);
 }
+
+export const PERMISSION_DENIED_CODE = 'permission_denied';
+export const PERMISSION_DENIED_MESSAGE =
+  'Your database login is not allowed to do this on this table. Ask the database owner for the privilege, or use a login that has it.';
+
+function errorCodeOf(error: unknown): unknown {
+  if (error === null || typeof error !== 'object') return undefined;
+  const e = error as { code?: unknown; body?: unknown };
+  if (typeof e.code === 'string') return e.code;
+  if (e.body !== null && typeof e.body === 'object') {
+    const body = e.body as { code?: unknown; error?: unknown };
+    if (typeof body.code === 'string') return body.code;
+    if (typeof body.error === 'string') return body.error;
+  }
+  return undefined;
+}
+
+/** Recognises a router `permission_denied` refusal (HTTP 403 + code === "permission_denied",
+ *  never by message text) and returns the user-facing explanation, or null otherwise. */
+export function permissionDeniedMessage(error: unknown): string | null {
+  if (error === null || typeof error !== 'object') return null;
+  const e = error as { status?: unknown; statusCode?: unknown };
+  const status = e.status ?? e.statusCode;
+  if (status !== 403) return null;
+  return errorCodeOf(error) === PERMISSION_DENIED_CODE ? PERMISSION_DENIED_MESSAGE : null;
+}

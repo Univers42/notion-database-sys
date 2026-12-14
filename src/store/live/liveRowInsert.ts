@@ -2,7 +2,7 @@
 // text they typed becomes the value the router expects for the column's type.
 import { resolveColumnTool, type ColumnTool } from "./columnTool";
 import { HIDDEN_LIVE_COLUMNS, mapLiveColumn, pickTitleColumn } from "./liveSchemaMapper";
-import { emitLiveWriteNotice } from "./liveNotice";
+import { emitLiveWriteNotice, permissionDeniedMessage } from "./liveNotice";
 import type { LiveWriteResult } from "./liveWriteClient";
 import { bigintWireValue, type LiveColumnSchema, type LiveTableSchema } from "./liveTypes";
 import { commitNumberText, isNumberTool, numberRefusalText, numberRuleOf } from "./numberCellEdit";
@@ -129,7 +129,9 @@ export function liveInsertValue(column: LiveColumnSchema, text: string): unknown
   throw new Error(`Enter a valid ${column.normalized_type} value for ${column.name}.`);
 }
 
-export function liveInsertRejection(table: string, body: unknown): string {
+export function liveInsertRejection(table: string, body: unknown, status?: number): string {
+  const denied = status !== undefined ? permissionDeniedMessage({ status, body }) : null;
+  if (denied) return denied;
   const detail = (body as { message?: unknown } | null)?.message;
   return `Could not add a row to “${table}”. Check the required values and try again.`
     + (typeof detail === "string" ? ` ${detail}` : "");
@@ -142,7 +144,7 @@ export async function publishConfirmedInsert(
     await publish(result.body);
     return undefined;
   }
-  const message = liveInsertRejection(table, result.body);
+  const message = liveInsertRejection(table, result.body, result.status);
   emitLiveWriteNotice({ table, resolution: "unknown", message });
   return message;
 }

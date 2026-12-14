@@ -41,6 +41,7 @@ import { LiveAdapterWrites } from './liveAdapterWrites';
 import type { LiveQueueStorage } from './liveWriteQueue';
 import { subscribeLiveMode } from './subscribeLiveMode';
 import { LiveRealtime } from './liveRealtime';
+import { PERMISSION_DENIED_CODE, permissionDeniedMessage } from './liveNotice';
 import { isPermanentDenial } from './livePoll';
 import { LIVE_MAX_LIMIT, translateLivePageQuery } from './liveQueryTranslator';
 import { describeLiveMount } from './liveCrossMount';
@@ -114,6 +115,8 @@ export class LiveMountAdapter implements ObjectDatabaseAdapter {
           : new AdapterError('You do not have access to this database.', 403, this.databaseId, 'FORBIDDEN');
         this.realtime?.stop();
       }
+      const denied = permissionDeniedMessage(error);
+      if (denied) throw new AdapterError(denied, 403, this.databaseId, PERMISSION_DENIED_CODE);
       throw error;
     }
   }

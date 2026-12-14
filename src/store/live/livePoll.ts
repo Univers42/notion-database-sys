@@ -22,6 +22,7 @@
  * an event is change evidence, not a periodic guess).
  */
 
+import { permissionDeniedMessage } from './liveNotice';
 import { encodeLiveKey } from './liveRowIdentity';
 
 export const LIVE_POLL_INTERVAL_MS = 15_000;
@@ -46,6 +47,8 @@ export interface LivePollDeps {
  *  `forbidden` state — that poisoned every mount for the SPA lifetime and forced
  *  a hard reload. Transient errors fall through to retry on the next load. */
 export function isPermanentDenial(error: unknown): boolean {
+  // A missing table/row/column privilege is scoped to that operation, not the whole mount.
+  if (permissionDeniedMessage(error) !== null) return false;
   const e = error as { status?: number; statusCode?: number; code?: unknown; message?: unknown } | null;
   const status = e?.status ?? e?.statusCode;
   if (status === 403 || status === 401) return true;
@@ -58,6 +61,7 @@ export function isPermanentDenial(error: unknown): boolean {
  *  is gone, or the body is invalid. Repeating it unchanged gets the same answer, and each
  *  answer is a console error, so the poll stops; the next loadState starts it again. */
 export function isRequestRejected(error: unknown): boolean {
+  if (permissionDeniedMessage(error) !== null) return true;
   const e = error as { status?: number; statusCode?: number } | null;
   const status = e?.status ?? e?.statusCode;
   return typeof status === 'number' && status >= 400 && status < 500

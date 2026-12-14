@@ -144,7 +144,11 @@ export class LiveWritePublisher {
       return false; // delete with affected 0 = already gone = target state reached
     }
     if (entry.kind === 'insert') {
-      emitLiveWriteNotice({ table: entry.table, resolution: 'deleted', message: liveInsertRejection(entry.table, result.body) });
+      emitLiveWriteNotice({
+        table: entry.table,
+        resolution: 'deleted',
+        message: liveInsertRejection(entry.table, result.body, result.status),
+      });
     }
     console.warn(`[live-db] ${entry.kind} on "${entry.table}" rejected (HTTP ${result.status}) — reloading server truth`);
     this.deps.emit({ type: 'state-replaced' }); // delete-409 (FK) restores the row; insert-409 clears the temp row
