@@ -15,9 +15,10 @@
 // data into it, hosts the drag machine + popovers + shortcuts, and dispatches
 // month / week / day / agenda.
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { addMonths, addWeeks, addDays } from 'date-fns';
 import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { commitCellEdit } from '../../../store/refusedCellNotice';
 import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
 import { useViewPages } from '../../../hooks/useViewPages';
@@ -61,11 +62,16 @@ export function CalendarView() {
   const activeViewId = useActiveViewId();
   const views = useDatabaseStore(s => s.views);
   const databases = useDatabaseStore(s => s.databases);
-  const updatePageProperty = useDatabaseStore(s => s.updatePageProperty);
+  const storeApi = useStoreApi();
+  const updatePageProperty = useCallback(
+    (pageId: string, propId: string, value: unknown) => {
+      commitCellEdit(storeApi, pageId, propId, value);
+    },
+    [storeApi],
+  );
   const updateViewSettings = useDatabaseStore(s => s.updateViewSettings);
   const openPage = useDatabaseStore(s => s.openPage);
   const addPage = useDatabaseStore(s => s.addPage);
-  const storeApi = useStoreApi();
   const canCreate = useCanCreateRecords();
   const getPageTitle = useDatabaseStore(s => s.getPageTitle);
   const view = activeViewId ? views[activeViewId] : null;

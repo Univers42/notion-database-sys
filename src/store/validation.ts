@@ -83,7 +83,12 @@ export function validatePropertyValue(
     case 'checkbox': return validateCheckbox(raw);
 
     case 'date':
-      if (property.typeContract?.affinity && typeof raw === 'string') return ok(raw);
+      if (
+        property.typeContract?.affinity &&
+        (typeof raw === 'string' || (typeof raw === 'number' && Number.isFinite(raw)))
+      ) {
+        return ok(raw);
+      }
       return validateDate(raw);
 
     case 'due_date': return validateDate(raw);

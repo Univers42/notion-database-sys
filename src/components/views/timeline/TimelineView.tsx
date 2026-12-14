@@ -14,6 +14,7 @@ import { parseCalendarDate, serializeCalendarEdit } from '../../../store/live/ca
 import { storedNumericDateFor, type DateWriteContext } from '../../../store/live/storedDateWrite';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { commitCellEdit } from '../../../store/refusedCellNotice';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
 import { useCanCreateRecords } from '../../../hooks/useHostAdapters';
 import { addDays, startOfWeek, eachDayOfInterval, isToday as isTodayFn } from 'date-fns';
@@ -38,10 +39,16 @@ import { useViewPages } from '../../../hooks/useViewPages';
 export function TimelineView() {
   const activeViewId = useActiveViewId();
   const {
-    views, databases, updatePageProperty,
+    views, databases,
     openPage, addPage, getPageTitle,
   } = useDatabaseStore();
   const storeApi = useStoreApi();
+  const updatePageProperty = useCallback(
+    (pageId: string, propId: string, value: unknown) => {
+      commitCellEdit(storeApi, pageId, propId, value);
+    },
+    [storeApi],
+  );
   const canCreate = useCanCreateRecords();
   const view = activeViewId ? views[activeViewId] : null;
   const database = view ? databases[view.databaseId] : null;
