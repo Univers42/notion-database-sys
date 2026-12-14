@@ -174,6 +174,11 @@ export function applyLivePresetProperties(
   return properties;
 }
 
+function toCoordinate(raw: unknown): number | null {
+  const value = toNumberValue(raw); // null/'' are MISSING, not 0
+  return typeof value === 'string' ? Number(value) : value;
+}
+
 /** Derived place value `{lat, lng, address}` for one row (null when the
  *  table has no place source or the row lacks finite coordinates). */
 export function decodeLivePlaceValue(
@@ -183,9 +188,9 @@ export function decodeLivePlaceValue(
   const place = resolveLivePlaceSource(ref, Object.keys(row));
   if (!place) return null;
   if (place.lat && place.lng) {
-    const lat = toNumberValue(row[place.lat]); // null/'' are MISSING, not 0
-    const lng = toNumberValue(row[place.lng]);
-    if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+    const lat = toCoordinate(row[place.lat]);
+    const lng = toCoordinate(row[place.lng]);
+    if (lat === null || lng === null) return null;
     const raw = place.address ? row[place.address] : '';
     return { lat, lng, address: typeof raw === 'string' ? raw : '' };
   }

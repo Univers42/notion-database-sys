@@ -196,6 +196,17 @@ export function isCanonicalNumberText(value: unknown): value is string {
   return canonicalText(value) === value;
 }
 
+/** Coerce decimal text to a double only when JSON can print the same numeric value. */
+export function coerceNumberTextToDouble(text: string): number | string | null {
+  const canonical = canonicalText(text);
+  if (canonical === undefined) return null;
+  const candidate = Number(text);
+  if (!Number.isFinite(candidate)) return null;
+  const printed = canonicalText(String(candidate));
+  if (printed !== undefined && compareNumberText(printed, canonical) === 0) return candidate;
+  return text;
+}
+
 /**
  * A loaded cell value → canonical text; null for an empty cell; undefined when
  * the cell is not a number the tools may touch.

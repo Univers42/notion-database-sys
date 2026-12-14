@@ -44,6 +44,7 @@ import {
   type LiveColumnSchema,
   type LiveMountRef,
 } from './liveTypes';
+import { coerceNumberTextToDouble } from './numberText';
 
 /** Property types the write path encodes; everything else is skipped. A `place`
  *  column is text-backed (its value is a place NAME) so it round-trips to the
@@ -100,15 +101,12 @@ export function placeAddressFromRaw(raw: unknown): string {
   return toDisplayString(value);
 }
 
-/** Lenient numeric coercion: unsafe integer strings stay strings; ordinary
- *  numeric strings and safe values still use JS numbers. */
+/** Lenient numeric coercion: numeric strings stay text when a JS number loses value. */
 export function toNumberValue(raw: unknown): number | string | null {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (typeof raw === 'string' && raw.trim() !== '') {
     const text = raw.trim();
-    if (/^-?\d+$/.test(text) && !Number.isSafeInteger(Number(text))) return text;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : null;
+    return coerceNumberTextToDouble(text);
   }
   return null;
 }
