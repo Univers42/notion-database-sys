@@ -87,7 +87,7 @@ export function createDbmsActions(set: SetState, get: GetState, schemaSet: Store
     updatePageProperty: (pageId: string, propertyId: string, value: unknown) => {
       // 0) Validate & coerce against schema
       const page = get().pages[pageId];
-      if (!page || isRecordReadOnly(get(), page.databaseId)) return;
+      if (!page || isRecordReadOnly(get(), page.databaseId)) return null;
       const db = get().databases[page.databaseId];
       const prop = db?.properties[propertyId];
       let coerced = value;
@@ -95,7 +95,7 @@ export function createDbmsActions(set: SetState, get: GetState, schemaSet: Store
         const result = validatePropertyValue(value, prop, get().pages);
         if (!result.ok) {
           console.warn(`[validation] ${prop.name}: ${result.reason}`);
-          return; // reject invalid value silently
+          return result.reason ?? 'the value is not valid'; // caller decides whether to notify
         }
         coerced = result.value;
       }
@@ -123,6 +123,7 @@ export function createDbmsActions(set: SetState, get: GetState, schemaSet: Store
       // the chains they start.
       const updated = get().pages[pageId];
       if (updated) void runStoreAutomations(set, get, { type: 'property_changed', page: updated, before: page, changed: [propertyId] });
+      return null;
     },
 
     addPage: (databaseId: string, properties: Record<string, unknown> = {}) => {

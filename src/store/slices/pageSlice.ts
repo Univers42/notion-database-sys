@@ -105,6 +105,7 @@ export function createPageSlice(set: StoreSet, get: StoreGet): PageSliceActions 
       // row_updated automations fire from the EFFECTIVE layer
       // (dbmsStoreActions.updatePageProperty) — this slice version is
       // shadowed by the dbms wrapper spread, so a hook here never runs.
+      return null;
     },
 
     deletePage: (pageId) => set((state: DatabaseState) => {

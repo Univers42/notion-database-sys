@@ -19,7 +19,7 @@ export interface PageSliceState {
 
 export interface PageSliceActions {
   addPage: (databaseId: string, properties?: Record<string, unknown>) => string;
-  updatePageProperty: (pageId: string, propertyId: string, value: unknown) => void;
+  updatePageProperty: (pageId: string, propertyId: string, value: unknown) => string | null;
   deletePage: (pageId: string) => void;
   duplicatePage: (pageId: string) => void;
   updatePageContent: (pageId: string, content: Block[]) => void;

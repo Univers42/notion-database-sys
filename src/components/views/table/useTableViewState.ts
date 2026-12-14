@@ -12,6 +12,7 @@
 
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { useDatabaseStore, useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { commitCellEdit } from '../../../store/refusedCellNotice';
 import { useActiveViewId } from '../../../hooks/useDatabaseScope';
 import type { SchemaProperty, PropertyValue, Page } from '../../../types/database';
 import { useFillDrag } from './useFillDrag';
@@ -39,8 +40,7 @@ export function useTableViewState(toolsRef?: React.RefObject<ReadonlyMap<string,
   const _pages = useDatabaseStore(s => s.pages);
   const _searchQuery = useDatabaseStore(s => s.searchQuery);
   const storeApi = useStoreApi();
-  const { addPage, openPage, deletePage,
-    getGroupedPages, duplicatePage } = storeApi.getState();
+  const { addPage, openPage, deletePage, getGroupedPages, duplicatePage } = storeApi.getState();
 
   const view = activeViewId ? views[activeViewId] : null;
   const database = view ? databases[view.databaseId] : null;
@@ -227,7 +227,7 @@ export function useTableViewState(toolsRef?: React.RefObject<ReadonlyMap<string,
   }, [activateCell, subItems]);
   const handleUpdateProperty = useCallback((pageId: string, propId: string, value: PropertyValue) => {
     if (!canEditRow(pageId, subItems?.isRowLocked)) return;
-    storeApi.getState().updatePageProperty(pageId, propId, value);
+    commitCellEdit(storeApi, pageId, propId, value);
   }, [storeApi, subItems]);
 
   // Entering the grid: remember where focus came from (for Escape-to-return) and,

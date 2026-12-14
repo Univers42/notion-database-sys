@@ -12,6 +12,7 @@
 
 import React, { useCallback, useRef } from 'react';
 import type { DatabaseStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { commitCellEdits } from '../../../store/refusedCellNotice';
 import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, SchemaProperty } from '../../../types/database';
 import type { CellCoord, CellRange } from './gridKeyboard';
@@ -43,8 +44,7 @@ function clipboardRange(e: React.ClipboardEvent, editingCell: CellCoord | null, 
 }
 
 export function applyCellWrites(storeApi: DatabaseStoreApi, writes: CellWrite[]): void {
-  const { updatePageProperty } = storeApi.getState();
-  for (const write of writes) updatePageProperty(write.pageId, write.propId, write.value);
+  commitCellEdits(storeApi, writes);
 }
 
 /** Copy, cut and paste of the selected cell range as spreadsheet text.

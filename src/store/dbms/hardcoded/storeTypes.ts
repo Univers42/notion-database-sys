@@ -43,7 +43,7 @@ export interface DatabaseState {
 
   // Page CRUD
   addPage: (databaseId: string, properties?: Record<string, PropertyValue>) => string;
-  updatePageProperty: (pageId: string, propertyId: string, value: PropertyValue) => void;
+  updatePageProperty: (pageId: string, propertyId: string, value: PropertyValue) => string | null;
   deletePage: (pageId: string) => void;
   duplicatePage: (pageId: string) => void;
   updatePageContent: (pageId: string, content: Block[]) => void;

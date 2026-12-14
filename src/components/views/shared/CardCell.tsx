@@ -12,6 +12,7 @@
 
 import React from 'react';
 import { useStoreApi } from '../../../store/dbms/hardcoded/useDatabaseStore';
+import { commitCellEdit } from '../../../store/refusedCellNotice';
 import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, PropertyValue, SchemaProperty } from '../../../types/database';
 import { cn } from '../../../utils/cn';
@@ -58,7 +59,7 @@ export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRe
   const editor = editing && renderCellContent({
     prop, page, value, isEditing: true, wrapContent: wrap, databaseId,
     tool,
-    onUpdate: (pageId, propId, v) => storeApi.getState().updatePageProperty(pageId, propId, v),
+    onUpdate: (pageId, propId, v) => commitCellEdit(storeApi, pageId, propId, v),
     onStopEditing: () => onEdit(null),
     onOpenPage: noop, onFormulaEdit: noop, onPropertyConfig: noop,
     tableRef: cardRef, storeApi,
