@@ -29,11 +29,37 @@ export interface DbMeta {
   locked?: boolean;
 }
 
+const SOURCE_KINDS: ReadonlySet<string> = new Set<DataSourceRef['kind']>(['live', 'known', 'workspace']);
+
+function sourceRef(value: unknown): DataSourceRef | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, name, kind, addedAt } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof kind !== 'string' || !SOURCE_KINDS.has(kind)) return null;
+  const ref: DataSourceRef = { id, name, kind: kind as DataSourceRef['kind'] };
+  if (typeof addedAt === 'string') ref.addedAt = addedAt;
+  return ref;
+}
+
+/**
+ * The entry is whatever sits in this browser's storage, not what saveDbMeta wrote. Only the
+ * two keys this file owns are read, each by its shape: anything else in it (a readOnly flag,
+ * automation rules, a button property) would be laid over the database by applyStoredDbMeta
+ * and is dropped here.
+ */
+function storedMeta(value: unknown): DbMeta | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { dataSources, locked } = value as Record<string, unknown>;
+  const meta: DbMeta = {};
+  if (Array.isArray(dataSources)) meta.dataSources = dataSources.flatMap((entry) => { const ref = sourceRef(entry); return ref ? [ref] : []; });
+  if (typeof locked === 'boolean') meta.locked = locked;
+  return meta;
+}
+
 export function loadDbMeta(databaseId: string): DbMeta | null {
   if (globalThis.window === undefined) return null;
   try {
     const raw = globalThis.localStorage.getItem(STORAGE_PREFIX + databaseId);
-    return raw ? (JSON.parse(raw) as DbMeta) : null;
+    return raw ? storedMeta(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
