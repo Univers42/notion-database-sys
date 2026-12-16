@@ -12,6 +12,7 @@ import { useHostAdapters } from '../../hooks/useHostAdapters';
 import { CellPortal } from './CellPortal';
 import { FilePreviewModal } from './FilePreviewModal';
 import { cn } from '../../utils/cn';
+import { httpLink } from '../../utils/httpLink';
 
 const DATA_URL_LIMIT = 8 * 1024 * 1024;
 
@@ -89,8 +90,13 @@ export function FilesCellEditor({ value, onUpdate, onClose }: Readonly<FilesCell
   };
 
   const addLink = () => {
-    const url = linkUrl.trim();
-    if (!url) return;
+    if (!linkUrl.trim()) return;
+    const url = httpLink(linkUrl);
+    if (url === null) {
+      setNote('A link starts with http:// or https://.');
+      return;
+    }
+    setNote(null);
     const name = url.split('/').pop()?.split('?')[0] || url;
     append([{ id: `f-${Date.now().toString(36)}`, name, url, type: fileKind(url) }]);
     setLinkUrl('');

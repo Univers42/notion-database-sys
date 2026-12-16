@@ -21,6 +21,7 @@ import { ChevronLeft, ChevronRight, Download, ExternalLink, FileArchive, X } fro
 import type { FileAttachment } from '../../types/database';
 import { Z } from '../../utils/geometry';
 import { cn } from '../../utils/cn';
+import { useForeignUrls } from '../../hooks/useHostAdapters';
 
 type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'other';
 
@@ -37,9 +38,25 @@ function resolvePreviewKind(file: FileAttachment): PreviewKind {
 
 const MEDIA_CLASS = 'max-w-full max-h-[72vh] object-contain rounded';
 
+const INLINE_PDF = /^data:application\/pdf[;,]/i;
+
+/**
+ * What is drawn for an attachment. A linked file is someone else's URL, typed by any
+ * collaborator: it is never put in a frame (a "pdf" at a URL is whatever page that URL serves),
+ * and a picture, a video or a sound is asked for only where the host lets that URL be loaded.
+ * Only a PDF held inline, as a `data:` URL, is framed: it can be nothing but that PDF.
+ */
+export function shownPreviewKind(file: FileAttachment, mayLoad: (url: string) => boolean): PreviewKind {
+  const kind = resolvePreviewKind(file);
+  if (kind === 'pdf') return INLINE_PDF.test(file.url) ? 'pdf' : 'other';
+  if (kind === 'other' || file.url.startsWith('data:') || file.url.startsWith('blob:')) return kind;
+  return mayLoad(file.url) ? kind : 'other';
+}
+
 /** Renders the current attachment by its resolved kind. */
 function PreviewBody({ file }: Readonly<{ file: FileAttachment }>) {
-  switch (resolvePreviewKind(file)) {
+  const { mayLoad } = useForeignUrls();
+  switch (shownPreviewKind(file, mayLoad)) {
     case 'image':
       return <img src={file.url} alt={file.name} className={cn(MEDIA_CLASS)} />;
     case 'video':
@@ -52,7 +69,7 @@ function PreviewBody({ file }: Readonly<{ file: FileAttachment }>) {
       return (
         <div className={cn('flex flex-col items-center gap-3 py-10 px-8 text-center text-ink-muted')}>
           <FileArchive className={cn('w-12 h-12 text-ink-disabled')} />
-          <div className={cn('text-sm text-ink-body')}>No inline preview for this file type.</div>
+          <div className={cn('text-sm text-ink-body')}>No inline preview for this file.</div>
           <a href={file.url} download={file.name}
             className={cn('px-3 py-1.5 text-sm font-medium rounded-md bg-accent text-ink-inverse hover:opacity-90')}>
             Download {file.name}

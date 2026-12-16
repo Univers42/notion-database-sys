@@ -56,7 +56,23 @@ export interface HostAdapters {
     alt?: string;
     className?: string;
   }>;
+  /**
+   * How the host treats a URL someone else wrote (an embed, a linked file). Absent → no page
+   * of someone else's is framed, and a picture, a video or a sound is loaded from wherever
+   * it is.
+   */
+  foreignUrls?: ForeignUrls;
 }
+
+export interface ForeignUrls {
+  /** The name a frame of someone else's page must be born with (the host filters what such a
+   *  frame may reach by it); null where the host frames none. */
+  frameName: string | null;
+  /** Whether a picture, a video or a sound at this URL may be asked for here. */
+  mayLoad: (url: string) => boolean;
+}
+
+const NO_FOREIGN_FRAMES: ForeignUrls = { frameName: null, mayLoad: () => true };
 
 const HostAdaptersContext = createContext<HostAdapters>({});
 
@@ -64,6 +80,10 @@ export const HostAdaptersProvider = HostAdaptersContext.Provider;
 
 export function useHostAdapters(): HostAdapters {
   return useContext(HostAdaptersContext);
+}
+
+export function useForeignUrls(): ForeignUrls {
+  return useContext(HostAdaptersContext).foreignUrls ?? NO_FOREIGN_FRAMES;
 }
 
 export function useCanCreateRecords(): boolean {

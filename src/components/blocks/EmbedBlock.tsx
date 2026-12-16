@@ -13,35 +13,50 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import type { BlockRendererProps } from './BlockRenderer';
 import { useDatabaseStore } from '../../store/dbms/hardcoded/useDatabaseStore';
+import { useForeignUrls } from '../../hooks/useHostAdapters';
 import { Globe, ExternalLink } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { httpLink } from '../../utils/httpLink';
 
-/** Known embed providers with URL patterns → iframe src transforms */
+/**
+ * The players this block frames. Each pattern is matched from the start of the URL's host, so a
+ * provider's name in another site's path or query matches nothing, and every `src` built here
+ * is on the provider's own host. There is no "any page" entry: a URL of no known provider is
+ * shown as a link. The frame is someone else's page, and any collaborator can write the URL.
+ */
 const EMBED_PROVIDERS: { pattern: RegExp; transform: (url: string, match: RegExpMatchArray) => string; aspectRatio?: string }[] = [
   // YouTube
-  { pattern: /(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/, transform: (_, m) => `https://www.youtube.com/embed/${m[1]}`, aspectRatio: '16/9' },
+  { pattern: /^(?:www\.|m\.)?youtube\.com\/watch\?(?:[^#]*&)?v=([\w-]+)/, transform: (_, m) => `https://www.youtube.com/embed/${m[1]}`, aspectRatio: '16/9' },
+  { pattern: /^youtu\.be\/([\w-]+)/, transform: (_, m) => `https://www.youtube.com/embed/${m[1]}`, aspectRatio: '16/9' },
   // Vimeo
-  { pattern: /vimeo\.com\/(\d+)/, transform: (_, m) => `https://player.vimeo.com/video/${m[1]}`, aspectRatio: '16/9' },
+  { pattern: /^(?:www\.)?vimeo\.com\/(\d+)/, transform: (_, m) => `https://player.vimeo.com/video/${m[1]}`, aspectRatio: '16/9' },
   // Figma
-  { pattern: /figma\.com\/(file|proto)\//, transform: (url) => `https://www.figma.com/embed?embed_host=notion&url=${encodeURIComponent(url)}`, aspectRatio: '16/10' },
+  { pattern: /^(?:www\.)?figma\.com\/(?:file|proto)\//, transform: (url) => `https://www.figma.com/embed?embed_host=notion&url=${encodeURIComponent(url)}`, aspectRatio: '16/10' },
   // Loom
-  { pattern: /loom\.com\/share\/([\w-]+)/, transform: (_, m) => `https://www.loom.com/embed/${m[1]}`, aspectRatio: '16/9' },
+  { pattern: /^(?:www\.)?loom\.com\/share\/([\w-]+)/, transform: (_, m) => `https://www.loom.com/embed/${m[1]}`, aspectRatio: '16/9' },
   // CodePen
-  { pattern: /codepen\.io\/([\w-]+)\/pen\/([\w-]+)/, transform: (_, m) => `https://codepen.io/${m[1]}/embed/${m[2]}?default-tab=result`, aspectRatio: '16/9' },
+  { pattern: /^codepen\.io\/([\w-]+)\/pen\/([\w-]+)/, transform: (_, m) => `https://codepen.io/${m[1]}/embed/${m[2]}?default-tab=result`, aspectRatio: '16/9' },
   // Google Maps
-  { pattern: /google\.com\/maps\/embed/, transform: (url) => url, aspectRatio: '16/9' },
+  { pattern: /^(?:www\.)?google\.com\/maps\/embed/, transform: (url) => url, aspectRatio: '16/9' },
   // Twitter/X
-  { pattern: /(?:twitter|x)\.com\/\w+\/status\/(\d+)/, transform: (url) => `https://platform.twitter.com/embed/Tweet.html?id=${/(\d+)$/.exec(url)?.[1]}`, aspectRatio: '3/4' },
-  // Generic iframe fallback
-  { pattern: /^https?:\/\//, transform: (url) => url, aspectRatio: '16/9' },
+  { pattern: /^(?:www\.)?(?:twitter|x)\.com\/\w+\/status\/(\d+)/, transform: (_, m) => `https://platform.twitter.com/embed/Tweet.html?id=${m[1]}`, aspectRatio: '3/4' },
 ];
 
-function resolveEmbed(url: string): { src: string; aspectRatio: string } | null {
+/** The player for a URL, or null: not https, or no provider this block knows. */
+export function resolveEmbed(url: string): { src: string; aspectRatio: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '' || parsed.port !== '') return null;
+  const fromHost = `${parsed.hostname}${parsed.pathname}${parsed.search}`;
   for (const provider of EMBED_PROVIDERS) {
-    const match = provider.pattern.exec(url);
+    const match = provider.pattern.exec(fromHost);
     if (match) {
       return {
-        src: provider.transform(url, match),
+        src: provider.transform(parsed.href, match),
         aspectRatio: provider.aspectRatio || '16/9',
       };
     }
@@ -63,33 +78,40 @@ export function EmbedBlock({ block, pageId }: Readonly<BlockRendererProps>) {
   }, [urlInput, updateBlock, pageId, block.id]);
 
   const embed = useMemo(() => block.url ? resolveEmbed(block.url) : null, [block.url]);
+  // The host filters what a frame of someone else's page may reach by the name it is born with;
+  // where it gives none, or the URL has no player, the URL is shown as a link only.
+  const { frameName } = useForeignUrls();
+  const link = block.url ? httpLink(block.url) : null;
 
-  if (block.url && embed) {
+  if (link !== null) {
     return (
       <div className={cn("my-2")}>
-        <div
-          className={cn("relative w-full rounded-lg overflow-hidden border border-line")}
-          style={{ aspectRatio: embed.aspectRatio }}
-        >
-          <iframe
-            title="Embedded content"
-            src={embed.src}
-            className={cn("absolute inset-0 w-full h-full")}
-            style={{ border: 'none' }}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-          />
-        </div>
+        {embed && frameName !== null && (
+          <div
+            className={cn("relative w-full rounded-lg overflow-hidden border border-line")}
+            style={{ aspectRatio: embed.aspectRatio }}
+          >
+            <iframe
+              name={frameName}
+              title="Embedded content"
+              src={embed.src}
+              className={cn("absolute inset-0 w-full h-full")}
+              style={{ border: 'none' }}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            />
+          </div>
+        )}
         <div className={cn("flex items-center gap-1 mt-1")}>
           <a
-            href={block.url}
+            href={link}
             target="_blank"
             rel="noopener noreferrer"
             className={cn("text-xs text-ink-muted hover:text-accent-text-light flex items-center gap-1")}
           >
             <ExternalLink className={cn("w-3 h-3")} />
-            {block.url.length > 60 ? block.url.slice(0, 60) + '…' : block.url}
+            {link.length > 60 ? link.slice(0, 60) + '…' : link}
           </a>
         </div>
       </div>
@@ -103,7 +125,7 @@ export function EmbedBlock({ block, pageId }: Readonly<BlockRendererProps>) {
         <Globe className={cn("w-5 h-5 text-ink-muted")} />
       </div>
       <p className={cn("text-sm text-ink-secondary")}>Embed a URL</p>
-      <p className={cn("text-xs text-ink-muted")}>YouTube, Figma, Vimeo, CodePen, and more</p>
+      <p className={cn("text-xs text-ink-muted")}>YouTube, Figma, Vimeo, Loom, CodePen, Google Maps, X. Any other link is shown as a link.</p>
       <div className={cn("flex items-center gap-2 w-full max-w-sm")}>
         <input name="embed-url"
           type="text"
