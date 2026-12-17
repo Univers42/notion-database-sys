@@ -78,6 +78,8 @@ export interface TopBarActionsProps {
 
 const LOCKED_HINT = 'This view is locked';
 const LOCKABLE = 'disabled:opacity-40 disabled:cursor-not-allowed';
+/** A button's name with the count it shows, when it shows one. */
+const counted = (name: string, count: number): string => (count > 0 ? `${name} ${count}` : name);
 
 /** Right-side action buttons: filter, sort, search, settings, new page. */
 export function TopBarActions({
@@ -108,7 +110,9 @@ export function TopBarActions({
   return (
     <div className={cn("odb-topbar-actions flex items-center gap-0.5 shrink-0")}>
       {mount && <ColumnModeSwitch databaseId={databaseId} />}
-      <button ref={filterBtnRef} aria-label="Filter" title={locked ? LOCKED_HINT : 'Filter'} disabled={locked}
+      {/* A count shown on a button is in its name too (WCAG 2.5.3, label in name). The space
+          between the words is for the name: a flex row draws none. */}
+      <button ref={filterBtnRef} aria-label={counted('Filter', filters.length)} title={locked ? LOCKED_HINT : 'Filter'} disabled={locked}
         onClick={() => {
           if (filters.length === 0) { setShowFilterPropertyPicker(!showFilterPropertyPicker); setShowFilterPanel(false); setShowAdvancedFilter(false); }
           else { setShowFilterPanel(!showFilterPanel); setShowFilterPropertyPicker(false); }
@@ -116,19 +120,19 @@ export function TopBarActions({
         }}
         className={cn(`flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors ${filters.length > 0
           ? 'bg-accent-soft text-accent-text-light font-medium' : 'text-ink-secondary hover:text-hover-text-strong hover:bg-hover-surface'}`, LOCKABLE)}>
-        <Filter className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Filter</span>
+        <Filter className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Filter</span>{' '}
         {filters.length > 0 && <span className={cn("text-xs bg-accent-muted text-accent-text px-1.5 rounded-full tabular-nums")}>{filters.length}</span>}
       </button>
-      <button ref={sortBtnRef} aria-label="Sort" title={locked ? LOCKED_HINT : 'Sort'} disabled={locked} onClick={() => { setShowSortPanel(!showSortPanel); setShowFilterPanel(false); }}
+      <button ref={sortBtnRef} aria-label={counted('Sort', sorts.length)} title={locked ? LOCKED_HINT : 'Sort'} disabled={locked} onClick={() => { setShowSortPanel(!showSortPanel); setShowFilterPanel(false); }}
         className={cn(`flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors ${sorts.length > 0
           ? 'bg-purple-surface text-purple-text font-medium' : 'text-ink-secondary hover:text-hover-text-strong hover:bg-hover-surface'}`, LOCKABLE)}>
-        <ArrowUpDown className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Sort</span>
+        <ArrowUpDown className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Sort</span>{' '}
         {sorts.length > 0 && <span className={cn("text-xs bg-purple-surface-muted text-purple-text-bold px-1.5 rounded-full tabular-nums")}>{sorts.length}</span>}
       </button>
-      <button ref={automationsBtnRef} aria-label="Automations" title={locked ? LOCKED_HINT : 'Automations'} disabled={locked} onClick={onOpenAutomations}
+      <button ref={automationsBtnRef} aria-label={counted('Automations', automationsCount)} title={locked ? LOCKED_HINT : 'Automations'} disabled={locked} onClick={onOpenAutomations}
         className={cn(`flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-lg transition-colors ${automationsCount > 0
           ? 'bg-accent-soft text-accent-text-light font-medium' : 'text-ink-secondary hover:text-hover-text-strong hover:bg-hover-surface'}`, LOCKABLE)}>
-        <Zap className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Automations</span>
+        <Zap className={cn("w-3.5 h-3.5")} /><span className={cn("odb-action-label hidden sm:inline")}>Automations</span>{' '}
         {automationsCount > 0 && <span className={cn("text-xs bg-accent-muted text-accent-text px-1.5 rounded-full tabular-nums")}>{automationsCount}</span>}
       </button>
 

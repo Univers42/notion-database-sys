@@ -27,11 +27,12 @@ export function GroupSectionHeader({ label, color, count, collapsed, onToggle }:
 }>) {
   return (
     <button type="button" onClick={onToggle} aria-expanded={!collapsed}
-      aria-label={`${collapsed ? 'Expand' : 'Collapse'} group ${label}`}
+      // The name holds every word the button shows, the count included (WCAG 2.5.3, label in name).
+      aria-label={`${collapsed ? 'Expand' : 'Collapse'} group ${label} ${count}`}
       className={cn('flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-hover-surface transition-colors w-fit')}>
       <ChevronDown className={cn(`w-3.5 h-3.5 text-ink-muted transition-transform ${collapsed ? '-rotate-90' : ''}`)} />
       <span className={cn(`w-2 h-2 rounded-full shrink-0 ${getDotColor(color)}`)} aria-hidden="true" />
-      <span className={cn('text-[13px] font-semibold text-ink')}>{label}</span>
+      <span className={cn('text-[13px] font-semibold text-ink')}>{label}</span>{' '}
       <span className={cn('text-xs text-ink-muted tabular-nums')}>{count}</span>
     </button>
   );
