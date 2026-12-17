@@ -19,9 +19,11 @@
 // Timeline and calendar cannot stack their temporal layout, so grouping on
 // them always behaves as 'sidebar'.
 
+import { useState } from 'react';
 import { create } from 'zustand';
 import { useDatabaseStore } from '../store/dbms/hardcoded/useDatabaseStore';
 import type { ViewConfig } from '../types/views';
+import { isViewLocked } from '../lib/lockGuards';
 
 /** Per-view "slice" selection (GitHub mode). null/absent → all groups. */
 interface GroupSliceState {
@@ -51,23 +53,26 @@ export function stackedGroupingActive(view: ViewConfig | null | undefined): bool
   return Boolean(view?.grouping) && !sidebarGroupingActive(view);
 }
 
-/** Stacked-mode helper: groups + persisted collapse state + toggle. */
+/** Stacked-mode helper: groups + collapse state + toggle. The collapse is saved with the
+ *  view; on a locked view, whose settings take no change, it is the reader's own and lasts
+ *  as long as the view stays on screen. */
 export function useStackedGroups(viewId: string | null | undefined) {
   const views = useDatabaseStore(s => s.views);
   useDatabaseStore(s => s.pages); // re-render on record edits
   const getGroupedPages = useDatabaseStore(s => s.getGroupedPages);
   const updateViewSettings = useDatabaseStore(s => s.updateViewSettings);
   const view = viewId ? views[viewId] : null;
+  const locked = useDatabaseStore(s => isViewLocked(view, view ? s.databases[view.databaseId] : null));
+  const [folded, setFolded] = useState<{ viewId: string; ids: string[] } | null>(null);
 
-  const collapsedIds = view?.settings?.collapsedGroupIds ?? [];
+  const saved = view?.settings?.collapsedGroupIds ?? [];
+  const collapsedIds = locked && folded && folded.viewId === viewId ? folded.ids : saved;
   const collapsed = new Set(collapsedIds);
   const toggleCollapse = (groupId: string) => {
     if (!viewId) return;
-    updateViewSettings(viewId, {
-      collapsedGroupIds: collapsed.has(groupId)
-        ? collapsedIds.filter(id => id !== groupId)
-        : [...collapsedIds, groupId],
-    });
+    const ids = collapsed.has(groupId) ? collapsedIds.filter(id => id !== groupId) : [...collapsedIds, groupId];
+    if (locked) setFolded({ viewId, ids });
+    else updateViewSettings(viewId, { collapsedGroupIds: ids });
   };
 
   const active = stackedGroupingActive(view);

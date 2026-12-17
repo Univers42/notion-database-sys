@@ -15,6 +15,7 @@ import { Pencil } from 'lucide-react';
 import { useDatabaseStore } from '../../../store/dbms/hardcoded/useDatabaseStore';
 import type { ColumnTool } from '../../../store/live/columnTool';
 import type { Page, SchemaProperty } from '../../../types/database';
+import { isRecordReadOnly } from '../../../lib/lockGuards';
 import { cn } from '../../../utils/cn';
 import { CardAddProperty } from './CardAddProperty';
 import { CardCell, isCardEditable } from './CardCell';
@@ -49,19 +50,22 @@ export function CardBody({ page, title, icon, props, databaseId, wrap, className
     const db = s.databases[databaseId];
     return db ? db.properties[db.titlePropertyId] : undefined;
   });
+  // A record of a source that takes no write shows its values and offers no editor: one
+  // that opened would take the typing and drop it.
+  const frozen = useDatabaseStore(s => isRecordReadOnly(s, databaseId));
   const edit = (propId: string | null) => {
     setEditingPropId(propId);
     onEditingChange?.(propId !== null);
   };
 
   const shown = props.filter(p => p.id === editingPropId || hasCardValue(p, page.properties[p.id]));
-  const emptyProps = props.filter(p => !shown.includes(p) && isCardEditable(p, tools?.get(p.id)));
+  const emptyProps = props.filter(p => !shown.includes(p) && isCardEditable(p, tools?.get(p.id), frozen));
   const idProps = shown.filter(p => p.type === 'id');
   const valueProps = shown.filter(p => p.type !== 'id');
   const titleTool = titleProp ? tools?.get(titleProp.id) : undefined;
-  const titleEditable = titleProp ? isCardEditable(titleProp, titleTool) : false;
+  const titleEditable = titleProp ? isCardEditable(titleProp, titleTool, frozen) : false;
   const cell = (prop: SchemaProperty, cellClass = '') => (
-    <CardCell key={prop.id} prop={prop} page={page} databaseId={databaseId} wrap={wrap} tools={tools}
+    <CardCell key={prop.id} prop={prop} page={page} databaseId={databaseId} wrap={wrap} tools={tools} frozen={frozen}
       editing={editingPropId === prop.id} onEdit={edit} cardRef={cardRef} className={cellClass}>
       {hasCardValue(prop, page.properties[prop.id])
         ? <CardPropertyValue prop={prop} val={page.properties[prop.id]} page={page} databaseId={databaseId} wrap={wrap} />
@@ -99,7 +103,7 @@ export function CardBody({ page, title, icon, props, databaseId, wrap, className
           {valueProps.map(prop => cell(prop, 'max-w-full'))}
         </div>
       )}
-      <CardAddProperty emptyProps={emptyProps} databaseId={databaseId} onEdit={edit} />
+      {!frozen && <CardAddProperty emptyProps={emptyProps} databaseId={databaseId} onEdit={edit} />}
     </div>
   );
 }

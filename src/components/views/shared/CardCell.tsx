@@ -29,8 +29,9 @@ const EDITABLE_TYPES = new Set([
  *  under the value and leave it showing. */
 const INLINE_TYPES = new Set(['title', 'text', 'number', 'email', 'url', 'phone', 'custom']);
 
-export function isCardEditable(prop: SchemaProperty, tool?: Pick<ColumnTool, 'readOnly'>): boolean {
-  if (tool?.readOnly) return false;
+/** `frozen`: the record's database takes no write, so nothing on its card offers an edit. */
+export function isCardEditable(prop: SchemaProperty, tool?: Pick<ColumnTool, 'readOnly'>, frozen = false): boolean {
+  if (frozen || tool?.readOnly) return false;
   if (prop.type === 'checkbox') return true;
   return EDITABLE_TYPES.has(prop.type) && !(prop.type === 'select' && prop.autofill);
 }
@@ -39,7 +40,7 @@ const noop = () => {};
 
 /** One value on a board or gallery card. Clicking it edits it with the table's
  *  own editor (anchored on this cell); a checkbox toggles in place. */
-export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRef, tools, className = '', children }: Readonly<{
+export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRef, tools, frozen = false, className = '', children }: Readonly<{
   prop: SchemaProperty;
   page: Page;
   databaseId: string;
@@ -48,13 +49,14 @@ export function CardCell({ prop, page, databaseId, wrap, editing, onEdit, cardRe
   onEdit: (propId: string | null) => void;
   cardRef: React.RefObject<HTMLDivElement | null>;
   tools?: ReadonlyMap<string, ColumnTool>;
+  frozen?: boolean;
   className?: string;
   children: React.ReactNode;
 }>) {
   const storeApi = useStoreApi();
   const value = page.properties[prop.id] as PropertyValue;
   const tool = tools?.get(prop.id);
-  if (!isCardEditable(prop, tool)) return <div className={cn(`min-w-0 pointer-events-none ${className}`)}>{children}</div>;
+  if (!isCardEditable(prop, tool, frozen)) return <div className={cn(`min-w-0 pointer-events-none ${className}`)}>{children}</div>;
 
   const editor = editing && renderCellContent({
     prop, page, value, isEditing: true, wrapContent: wrap, databaseId,
